@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Pencil, Plus, QrCode, Trash2 } from "lucide-react";
+import { Pencil, Plus, QrCode, ShoppingCart, Trash2 } from "lucide-react";
 import { Art } from "@/components/art";
 import { ItemCard, ItemGrid } from "@/components/item-card";
 import { Alert, ButtonLink, Card, Pill } from "@/components/ui";
 import { ancestors, childCounts, getItemByTag, itemEvents, itemPhotos, listItems, listLocations, locationPath } from "@/lib/inventory";
-import { dateTime, money, PART_COLORS, shortDate, STATUS, TEST } from "@/lib/labels";
+import { dateTime, MARKETPLACE, money, PART_COLORS, shortDate, STATUS, TEST } from "@/lib/labels";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 import { deleteItemAction, setStatusAction } from "../actions";
 import { Gallery } from "./gallery";
+import { purchaseOfLine } from "@/lib/purchasing";
 
 export async function generateMetadata({ params }: PageProps<"/items/[tag]">) {
   const { tag } = await params;
@@ -35,6 +36,7 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
 
   const [photos, events, children, chain, locs] = await Promise.all([itemPhotos(it.id), itemEvents(it.id), listItems({ parentId: it.id }), ancestors(it.parentId), listLocations()]);
   const grand = await childCounts(children.map((c) => c.id));
+  const bought = it.purchaseLineId ? await purchaseOfLine(it.purchaseLineId) : null;
   const locPath = locationPath(locs, it.locationId);
   const st = STATUS[it.status];
   const tr = TEST[it.testResult];
@@ -126,6 +128,21 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
               ))}
             </div>
           </Card>
+          {bought ? (
+            <Card>
+              <div className="flex items-center gap-3 text-[14px] leading-snug">
+                <ShoppingCart className="size-5 flex-none text-mute" aria-hidden />
+                <div className="min-w-0">
+                  <Link href={`/purchases/${bought.number}`} className="font-medium hover:underline">
+                    Bought on {bought.number}
+                  </Link>
+                  <span className="block text-[13px] text-mute">
+                    {[MARKETPLACE[bought.marketplace], bought.seller, shortDate(bought.orderedAt)].filter(Boolean).join(" · ")}
+                  </span>
+                </div>
+              </div>
+            </Card>
+          ) : null}
           <Card title="Test result" aside={tr?.label}>
             <p className="text-[14px] text-mute">
               {it.testResult === "untested" ? "Not tested yet. Test checklists and the bench view arrive in Phase 3; for now, set the result when you edit." : `Marked ${tr?.label.toLowerCase()}.`}

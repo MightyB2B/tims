@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, Home, LayoutGrid, LogOut, QrCode, ScrollText, Search, Shield, Users } from "lucide-react";
+import { Boxes, Home, Kanban, LayoutGrid, LogOut, QrCode, ScrollText, Search, Shield, ShoppingCart, Users } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/actions";
 import { cx } from "@/components/ui";
 
 const MAIN = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/pipeline", label: "Pipeline", icon: Kanban },
+  { href: "/purchases", label: "Purchases", icon: ShoppingCart },
   { href: "/items", label: "Items", icon: LayoutGrid },
   { href: "/locations", label: "Locations", icon: Boxes },
   { href: "/labels", label: "Labels", icon: QrCode },

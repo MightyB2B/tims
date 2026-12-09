@@ -1,22 +1,21 @@
 # syntax=docker/dockerfile:1
 # TIMS production image: build with the full toolchain, run with only what the server needs.
+# The base image is written out in each FROM line (not an ARG) so Dependabot can keep it current.
 
-ARG NODE_IMAGE=node:24.24.0-bookworm-slim
-
-FROM ${NODE_IMAGE} AS deps
+FROM node:24.23.0-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-# Install exactly what the lockfile says. Only packages listed in "allowScripts" may run install scripts.
-RUN npm ci --no-audit --no-fund
+# Install exactly what the lockfile says, running no install scripts. SQLite, sharp and Argon2 ship prebuilt binaries.
+RUN npm ci --ignore-scripts --no-audit --no-fund
 
-FROM ${NODE_IMAGE} AS build
+FROM node:24.23.0-bookworm-slim AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-FROM ${NODE_IMAGE} AS run
+FROM node:24.23.0-bookworm-slim AS run
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

@@ -54,6 +54,16 @@ Internet ──443──▶ Caddy (automatic HTTPS) ──▶ tims (Next.js, por
    git pull && docker compose up -d --build
    ```
 
+## Package tracking (optional)
+
+Without keys, TIMS links each parcel to the carrier's own tracking page, and you mark parcels shipped or delivered by hand. To have TIMS check them for you:
+
+1. Create a free developer app with each carrier you use: [USPS](https://developers.usps.com), [UPS](https://developer.ups.com) (add the Tracking product) and [FedEx](https://developer.fedex.com) (a Track API project with production keys).
+2. Put the client ID and secret in `.env` (`USPS_CLIENT_ID`, `UPS_CLIENT_ID`, `FEDEX_API_KEY` and their secrets), then run `docker compose up -d`.
+3. The log shows `[tracking] checking open parcels every 4 h`. Change the interval with `TIMS_TRACKING_HOURS` (1 to 24).
+
+The server needs outbound HTTPS to `apis.usps.com`, `onlinetools.ups.com` and `apis.fedex.com`. If a check fails, the error appears on the parcel in the order page.
+
 ## Security
 
 - Every page requires a login. There is no default account. See [`SECURITY-DESIGN.md`](SECURITY-DESIGN.md).
@@ -78,7 +88,7 @@ Internet ──443──▶ Caddy (automatic HTTPS) ──▶ tims (Next.js, por
 You need Node.js 24.
 
 ```bash
-npm ci
+npm ci --ignore-scripts
 npm run dev
 ```
 

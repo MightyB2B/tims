@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { category, invite } from "@/db/schema";
 import { createLink, userCount } from "@/lib/accounts";
 import { env } from "@/lib/env";
+import { startTrackingPoller } from "@/lib/tracking-poller";
 
 const DEFAULT_CATEGORIES: { name: string; art: (typeof category.$inferInsert)["art"] }[] = [
   { name: "Consoles", art: "console" },
@@ -34,5 +35,6 @@ export async function startup() {
     const line = "─".repeat(64);
     console.log(`\n${line}\n TIMS setup: no accounts yet. Create the Owner here (valid 24 h, one use):\n\n   ${url}\n\n If it expires, restart TIMS for a new link.\n${line}\n`);
   }
+  startTrackingPoller();
   console.log(`[tims] ready · data in ${env.dataDir}`);
 }

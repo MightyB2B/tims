@@ -4,7 +4,7 @@
 
 It does the same job as InvenTree, but it's built around one idea: **every physical thing is one Item.** A console, the motherboard you pull out of it and the chip you pull off that board are all Items. Each has its own tag, photo, location and history, and each is linked to the Item it came from.
 
-> **Status: Phase 1 built.** It covers sign-in and users, Items with photos and pulled parts, drawn locations, search and QR labels, plus Docker deployment. Purchases, tracking, testing and the part-out wizard come next.
+> **Status: Phase 2 built.** On top of Phase 1 (sign-in and users, Items with photos and pulled parts, drawn locations, search, QR labels and Docker deployment), it adds purchase orders, USPS/UPS/FedEx tracking, receiving with landed cost and the pipeline board. Testing and the part-out wizard come next.
 
 ## What it does
 
@@ -45,12 +45,13 @@ docker compose logs tims | grep -A2 setup   # one-time link to create the Owner
 ## Roadmap
 
 1. **Items, locations, labels** (done): the app shell, sign-in with two-step and passkeys, users and roles, photos, Item pages with the parts grid, drawn shelves, search, QR labels and Docker deployment.
-2. **Purchases and receiving:** purchase orders, the pipeline board, USPS/UPS/FedEx tracking and landed cost.
+2. **Purchases and receiving** (done): purchase orders, the pipeline board, USPS/UPS/FedEx tracking and landed cost.
 3. **Testing and part-out:** test templates, the testing queue, phone test runs and the part-out wizard.
 4. **Polish and selling:** the Home dashboard, phone scanning, listings, profit roll-ups and CSV export.
 
 ## Docs
 
+- [`docs/STATUS.md`](docs/STATUS.md): what's built, what's next and the next phase's brief
 - [`docs/PLAN.md`](docs/PLAN.md): the data model, workflows and design rules
 - [`docs/mockups.html`](docs/mockups.html): visual mock-ups (open it in a browser)
 - [`docs/DEPLOY.md`](docs/DEPLOY.md): Ubuntu VPS deployment and local development

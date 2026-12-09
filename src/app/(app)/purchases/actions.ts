@@ -1,0 +1,381 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+import { db, sqlite } from "@/db";
+import { category, item, location, MARKETPLACES, purchaseLine, purchaseOrder, shipment } from "@/db/schema";
+import { audit } from "@/lib/audit";
+import { carrierConfigured } from "@/lib/carriers/client";
+import { detectCarrier, normalizeTracking, TRACKING_RE } from "@/lib/carriers/detect";
+import { logEvent, nextItemTag, nextPurchaseNumber, PO_RE } from "@/lib/inventory";
+import { MARKETPLACE, money, parseMoney } from "@/lib/labels";
+import { unitLandedCosts } from "@/lib/landed-cost";
+import { checkShipment, getPurchase, recomputeAllocationSync, refreshPoStatus } from "@/lib/purchasing";
+import { assertUser } from "@/lib/session";
+
+export type PurchaseFormState = { error?: string; fields?: Record<string, string>; lines?: LineDraft[] } | undefined;
+export type LineDraft = { id: string; description: string; categoryId: string; qty: string; price: string; receivedQty?: number };
+
+const MAX_LINES = 100;
+const MAX_PARCELS = 10;
+
+const opt = (max: number) =>
+  z
+    .string()
+    .max(max, `Keep it under ${max} characters.`)
+    .transform((s) => s.trim() || null)
+    .nullable()
+    .optional();
+
+const Header = z.object({
+  marketplace: z.enum(MARKETPLACES),
+  seller: opt(80),
+  orderRef: opt(80),
+  url: z
+    .string()
+    .max(1000, "That listing link is too long.")
+    .transform((s) => s.trim())
+    .refine((s) => {
+      if (!s) return true;
+      try {
+        const u = new URL(s);
+        return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password;
+      } catch {
+        return false;
+      }
+    }, "The listing link should start with https://")
+    .transform((s) => s || null),
+  orderedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the order date."),
+  notes: opt(4000),
+  tracking: z.string().max(2000).optional(),
+});
+
+const LineInput = z.object({
+  id: z.coerce.number().int().positive().nullable(),
+  description: z.string().trim().min(1, "Every line needs a description.").max(120, "Line descriptions are limited to 120 characters."),
+  categoryId: z.coerce.number().int().positive().nullable(),
+  qty: z.coerce.number().int("Quantities are whole numbers.").min(1, "Quantities start at 1.").max(1000, "Up to 1000 per line."),
+  priceCents: z.number().int().min(0),
+});
+
+function str(form: FormData, k: string) {
+  const v = form.get(k);
+  return typeof v === "string" ? v : "";
+}
+
+function echo(form: FormData, lines: LineDraft[]): PurchaseFormState {
+  const fields: Record<string, string> = {};
+  for (const [k, v] of form.entries()) if (typeof v === "string" && !k.startsWith("$") && !k.startsWith("line_")) fields[k] = v;
+  return { fields, lines };
+}
+
+function readLines(form: FormData): LineDraft[] {
+  const ids = form.getAll("line_id").map(String);
+  const desc = form.getAll("line_description").map(String);
+  const cats = form.getAll("line_category").map(String);
+  const qtys = form.getAll("line_qty").map(String);
+  const prices = form.getAll("line_price").map(String);
+  return desc.slice(0, MAX_LINES + 1).map((d, i) => ({ id: ids[i] ?? "", description: d, categoryId: cats[i] ?? "", qty: qtys[i] ?? "1", price: prices[i] ?? "" }));
+}
+
+function parseTracking(text: string | undefined) {
+  const out: { number: string; carrier: ReturnType<typeof detectCarrier> }[] = [];
+  for (const raw of (text ?? "").split(/[\n,;]+/)) {
+    if (!raw.trim()) continue;
+    const n = normalizeTracking(raw);
+    if (!TRACKING_RE.test(n)) return { error: `"${raw.trim().slice(0, 40)}" doesn't look like a tracking number.` };
+    if (!out.some((o) => o.number === n)) out.push({ number: n, carrier: detectCarrier(n) });
+  }
+  if (out.length > MAX_PARCELS) return { error: `Add up to ${MAX_PARCELS} tracking numbers.` };
+  return { parcels: out };
+}
+
+/** Create a purchase order (number = null) or update one. Lines and parcels are saved in one transaction. */
+export async function savePurchaseAction(number: string | null, _prev: PurchaseFormState, form: FormData): Promise<PurchaseFormState> {
+  const user = await assertUser("editor");
+  const drafts = readLines(form);
+  const fail = (error: string): PurchaseFormState => ({ ...echo(form, drafts), error });
+
+  const header = Header.safeParse({
+    marketplace: str(form, "marketplace"),
+    seller: str(form, "seller"),
+    orderRef: str(form, "orderRef"),
+    url: str(form, "url"),
+    orderedAt: str(form, "orderedAt"),
+    notes: str(form, "notes"),
+    tracking: str(form, "tracking"),
+  });
+  if (!header.success) return fail(header.error.issues[0]?.message ?? "Check the form.");
+  const h = header.data;
+  const orderedAt = new Date(`${h.orderedAt}T12:00:00Z`);
+  if (Number.isNaN(orderedAt.getTime()) || orderedAt.getTime() > Date.now() + 2 * 86400_000) return fail("The order date can't be in the future.");
+
+  const money3 = { shipping: parseMoney(str(form, "shipping")), fees: parseMoney(str(form, "fees")), tax: parseMoney(str(form, "tax")) };
+  for (const [k, v] of Object.entries(money3)) if (v === null) return fail(`${k[0].toUpperCase()}${k.slice(1)} should look like 4.99.`);
+
+  const filled = drafts.filter((d) => d.description.trim() || d.price.trim() || d.id);
+  if (filled.length === 0) return fail("Add at least one thing you bought.");
+  if (filled.length > MAX_LINES) return fail(`Up to ${MAX_LINES} lines per order.`);
+  const lines: z.infer<typeof LineInput>[] = [];
+  for (const d of filled) {
+    const priceCents = parseMoney(d.price);
+    if (priceCents === null) return fail(`The price for "${d.description.slice(0, 40) || "a line"}" should look like 12.50.`);
+    const p = LineInput.safeParse({ id: d.id || null, description: d.description, categoryId: d.categoryId || null, qty: d.qty || "1", priceCents });
+    if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the lines.");
+    lines.push(p.data);
+  }
+
+  const catIds = [...new Set(lines.map((l) => l.categoryId).filter((x): x is number => x !== null))];
+  if (catIds.length) {
+    const found = await db.select({ id: category.id }).from(category).where(inArray(category.id, catIds));
+    if (found.length !== catIds.length) return fail("One of the categories no longer exists.");
+  }
+
+  const tracking = parseTracking(h.tracking);
+  if ("error" in tracking) return fail(tracking.error!);
+
+  const existing = number ? await getPurchase(number) : null;
+  if (number && !existing) return fail("That order no longer exists.");
+  if (existing) {
+    const byId = new Map(existing.lines.map((l) => [l.line.id, l.line]));
+    for (const l of lines) {
+      if (l.id === null) continue;
+      const old = byId.get(l.id);
+      if (!old) return fail("One of the lines was removed by someone else. Reload and try again.");
+      if (l.qty < old.receivedQty) return fail(`"${old.description}" already has ${old.receivedQty} received, so its quantity can't go below that.`);
+    }
+    const kept = new Set(lines.map((l) => l.id));
+    const dropped = existing.lines.filter((l) => !kept.has(l.line.id) && l.line.receivedQty > 0);
+    if (dropped.length) return fail(`"${dropped[0].line.description}" has been received, so it can't be removed.`);
+  }
+
+  const values = {
+    marketplace: h.marketplace,
+    seller: h.seller ?? null,
+    orderRef: h.orderRef ?? null,
+    url: h.url,
+    orderedAt,
+    shippingCents: money3.shipping!,
+    feesCents: money3.fees!,
+    taxCents: money3.tax!,
+    notes: h.notes ?? null,
+    updatedAt: new Date(),
+  };
+
+  const newParcelIds: number[] = [];
+  const saved = sqlite.transaction(() => {
+    let poId: number;
+    let poNumber: string;
+    if (existing) {
+      poId = existing.po.id;
+      poNumber = existing.po.number;
+      db.update(purchaseOrder).set(values).where(eq(purchaseOrder.id, poId)).run();
+      const kept = new Set(lines.map((l) => l.id).filter(Boolean));
+      const gone = existing.lines.filter((l) => !kept.has(l.line.id)).map((l) => l.line.id);
+      if (gone.length) db.delete(purchaseLine).where(inArray(purchaseLine.id, gone)).run();
+    } else {
+      poNumber = nextPurchaseNumber();
+      poId = db.insert(purchaseOrder).values({ ...values, number: poNumber, createdBy: user.id }).returning({ id: purchaseOrder.id }).get().id;
+    }
+    lines.forEach((l, i) => {
+      const v = { description: l.description, categoryId: l.categoryId, qty: l.qty, unitPriceCents: l.priceCents, sort: i };
+      if (l.id) db.update(purchaseLine).set(v).where(and(eq(purchaseLine.id, l.id), eq(purchaseLine.poId, poId))).run();
+      else db.insert(purchaseLine).values({ ...v, poId }).run();
+    });
+
+    // Parcels: keep the ones still listed, drop the rest, add new ones.
+    const wanted = new Map(tracking.parcels!.map((p) => [p.number, p]));
+    const have = db.select().from(shipment).where(eq(shipment.poId, poId)).all();
+    for (const s of have) if (!wanted.has(s.trackingNumber)) db.delete(shipment).where(eq(shipment.id, s.id)).run();
+    for (const p of wanted.values()) {
+      if (have.some((s) => s.trackingNumber === p.number)) continue;
+      const id = db.insert(shipment).values({ poId, carrier: p.carrier, trackingNumber: p.number }).returning({ id: shipment.id }).get().id;
+      if (carrierConfigured(p.carrier)) newParcelIds.push(id);
+    }
+
+    recomputeAllocationSync(poId);
+    return { poId, poNumber };
+  })();
+
+  await refreshPoStatus(saved.poId);
+  await audit(existing ? "purchase.updated" : "purchase.created", {
+    userId: user.id,
+    actor: user.username,
+    target: saved.poNumber,
+    detail: { lines: lines.length, parcels: tracking.parcels!.length, marketplace: h.marketplace },
+  });
+  // Ask the carriers about new parcels once the page has been sent. The timer retries if this is lost.
+  if (newParcelIds.length) {
+    after(async () => {
+      for (const id of newParcelIds) await checkShipment(id, { force: true });
+    });
+  }
+
+  revalidatePath("/purchases");
+  revalidatePath("/pipeline");
+  redirect(`/purchases/${saved.poNumber}`);
+}
+
+async function loadForChange(number: string) {
+  if (!PO_RE.test(number)) return null;
+  return getPurchase(number);
+}
+
+export async function cancelPurchaseAction(number: string) {
+  const user = await assertUser("editor");
+  const p = await loadForChange(number);
+  if (!p) return;
+  const cancel = p.po.status !== "cancelled";
+  if (cancel && p.lines.some((l) => l.line.receivedQty > 0)) return; // the page hides the button in this case
+  await db
+    .update(purchaseOrder)
+    .set({ status: cancel ? "cancelled" : "ordered", updatedAt: new Date() })
+    .where(eq(purchaseOrder.id, p.po.id));
+  if (!cancel) await refreshPoStatus(p.po.id);
+  await audit(cancel ? "purchase.cancelled" : "purchase.reopened", { userId: user.id, actor: user.username, target: number });
+  revalidatePath(`/purchases/${number}`);
+  revalidatePath("/pipeline");
+}
+
+export async function deletePurchaseAction(number: string) {
+  const user = await assertUser("owner"); // like items, only the Owner deletes
+  const p = await loadForChange(number);
+  if (!p) redirect("/purchases");
+  if (p.items.length > 0 || p.lines.some((l) => l.line.receivedQty > 0)) {
+    redirect(`/purchases/${number}?error=${encodeURIComponent("Items have been received from this order, so it can't be deleted. Cancel it instead.")}`);
+  }
+  await db.delete(purchaseOrder).where(eq(purchaseOrder.id, p.po.id));
+  await audit("purchase.deleted", {
+    userId: user.id,
+    actor: user.username,
+    target: number,
+    detail: { seller: p.po.seller, marketplace: p.po.marketplace, lines: p.lines.length },
+  });
+  revalidatePath("/purchases");
+  revalidatePath("/pipeline");
+  redirect("/purchases");
+}
+
+export async function checkShipmentAction(number: string, shipmentId: number) {
+  await assertUser("editor");
+  const id = z.number().int().positive().parse(shipmentId);
+  const p = await loadForChange(number);
+  if (!p || !p.shipments.some((s) => s.id === id)) return;
+  await checkShipment(id); // the outcome, including any error, is stored on the parcel and shown on the page
+  revalidatePath(`/purchases/${number}`);
+  revalidatePath("/pipeline");
+}
+
+const ManualStatus = z.enum(["in_transit", "delivered"]);
+
+/** For parcels TIMS can't check: mark them in transit or delivered by hand. */
+export async function setShipmentStatusAction(number: string, shipmentId: number, form: FormData) {
+  const user = await assertUser("editor");
+  const id = z.number().int().positive().parse(shipmentId);
+  const status = ManualStatus.safeParse(form.get("status"));
+  const p = await loadForChange(number);
+  if (!status.success || !p || !p.shipments.some((s) => s.id === id)) return;
+  await db
+    .update(shipment)
+    .set({ status: status.data, manual: true, deliveredAt: status.data === "delivered" ? new Date() : null, statusText: null, lastError: null })
+    .where(eq(shipment.id, id));
+  await refreshPoStatus(p.po.id);
+  await audit("shipment.status_set", { userId: user.id, actor: user.username, target: number, detail: { shipment: id, status: status.data } });
+  revalidatePath(`/purchases/${number}`);
+  revalidatePath("/pipeline");
+}
+
+/* ───────── receiving ───────── */
+
+export type ReceiveState = { error?: string } | undefined;
+
+const ReceiveLine = z.object({
+  lineId: z.number().int().positive(),
+  count: z.number().int().min(0).max(1000),
+  separate: z.boolean(),
+});
+
+/**
+ * Receive some or all of an order. Each arrived unit becomes an Item (or one Item per line when kept
+ * as a lot) with its landed cost. Everything happens in one transaction, so a failure changes nothing.
+ */
+export async function receiveAction(number: string, _prev: ReceiveState, form: FormData): Promise<ReceiveState> {
+  const user = await assertUser("editor");
+  const p = await loadForChange(number);
+  if (!p) return { error: "That order no longer exists." };
+  if (p.po.status === "cancelled") return { error: "This order is cancelled. Reopen it before receiving." };
+
+  const locationId = Number(str(form, "locationId")) || null;
+  if (locationId && !(await db.query.location.findFirst({ where: eq(location.id, locationId) }))) return { error: "That location no longer exists." };
+
+  const picks: z.infer<typeof ReceiveLine>[] = [];
+  for (const { line } of p.lines) {
+    const ticked = form.get(`arrived_${line.id}`) === "on";
+    if (!ticked) continue;
+    const parsed = ReceiveLine.safeParse({
+      lineId: line.id,
+      count: Number(str(form, `count_${line.id}`) || line.qty - line.receivedQty),
+      separate: form.get(`separate_${line.id}`) === "on",
+    });
+    if (!parsed.success) return { error: `Check the count for "${line.description}".` };
+    const left = line.qty - line.receivedQty;
+    if (parsed.data.count > left) return { error: `Only ${left} of "${line.description}" ${left === 1 ? "is" : "are"} still to receive.` };
+    if (parsed.data.count > 0) picks.push(parsed.data);
+  }
+  if (!picks.length) return { error: "Tick the lines that arrived." };
+
+  const created: { id: number; tag: string; name: string; cost: number }[] = [];
+  try {
+    sqlite.transaction(() => {
+      // Use the latest split of shipping, fees and tax, then hand each unit its share.
+      recomputeAllocationSync(p.po.id);
+      for (const pick of picks) {
+        const line = db.select().from(purchaseLine).where(eq(purchaseLine.id, pick.lineId)).get();
+        if (!line || line.poId !== p.po.id) throw new Error("line moved");
+        if (line.receivedQty + pick.count > line.qty) throw new Error("already received");
+        const costs = unitLandedCosts(line, line.allocatedCents).slice(line.receivedQty, line.receivedQty + pick.count);
+        const groups = pick.separate ? costs.map((c) => ({ qty: 1, cost: c })) : [{ qty: pick.count, cost: costs.reduce((a, b) => a + b, 0) }];
+        for (const g of groups) {
+          const tag = nextItemTag();
+          const row = db
+            .insert(item)
+            .values({
+              tag,
+              name: line.description,
+              categoryId: line.categoryId,
+              locationId,
+              status: "received",
+              testResult: "untested",
+              quantity: g.qty,
+              costCents: g.cost,
+              purchaseLineId: line.id,
+              createdBy: user.id,
+            })
+            .returning({ id: item.id, tag: item.tag })
+            .get();
+          created.push({ id: row.id, tag: row.tag, name: line.description, cost: g.cost });
+        }
+        db.update(purchaseLine).set({ receivedQty: line.receivedQty + pick.count }).where(eq(purchaseLine.id, line.id)).run();
+      }
+    })();
+  } catch (err) {
+    console.error("[receive] rolled back", err instanceof Error ? err.message : err);
+    return { error: "Someone else changed this order while you were receiving it. Reload and try again." };
+  }
+
+  const where = `${MARKETPLACE[p.po.marketplace] ?? p.po.marketplace}${p.po.seller ? `, ${p.po.seller}` : ""}`;
+  for (const c of created) {
+    await logEvent(c.id, "received", `Received from ${p.po.number} (${where}) · landed cost ${money(c.cost)}`, user.id, { po: p.po.number });
+  }
+  await refreshPoStatus(p.po.id);
+  await audit("purchase.received", { userId: user.id, actor: user.username, target: p.po.number, detail: { items: created.length } });
+
+  revalidatePath(`/purchases/${number}`);
+  revalidatePath("/purchases");
+  revalidatePath("/pipeline");
+  revalidatePath("/items");
+  redirect(`/purchases/${number}?received=${created.slice(0, 200).map((c) => c.tag).join(",")}`);
+}

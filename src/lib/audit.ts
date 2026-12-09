@@ -30,6 +30,13 @@ export type AuditAction =
   | "invite.revoked"
   | "item.deleted"
   | "location.deleted"
+  | "purchase.created"
+  | "purchase.updated"
+  | "purchase.cancelled"
+  | "purchase.reopened"
+  | "purchase.deleted"
+  | "purchase.received"
+  | "shipment.status_set"
   | "export";
 
 /** The client IP as set by Caddy (X-Real-IP). Never trusted for authorization, only recorded. */

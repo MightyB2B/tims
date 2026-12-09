@@ -9,12 +9,13 @@ import { requireUser } from "@/lib/session";
 export const metadata = { title: "Audit log" };
 
 const FILTERS = [
-  { key: "", label: "All" },
-  { key: "signin", label: "Sign-ins" },
-  { key: "user", label: "Users" },
-  { key: "2fa", label: "Two-step" },
-  { key: "password", label: "Passwords" },
-  { key: "item", label: "Deletions" },
+  { key: "", label: "All", like: "" },
+  { key: "signin", label: "Sign-ins", like: "signin.%" },
+  { key: "user", label: "Users", like: "user.%" },
+  { key: "2fa", label: "Two-step", like: "2fa.%" },
+  { key: "password", label: "Passwords", like: "password.%" },
+  { key: "purchase", label: "Purchases", like: "purchase.%" },
+  { key: "item", label: "Deletions", like: "%.deleted" }, // items, locations and purchases
 ];
 
 const BAD = new Set(["signin.failed", "signin.2fa_failed", "signin.throttled"]);
@@ -26,7 +27,7 @@ export default async function AuditPage({ searchParams }: PageProps<"/settings/a
   const rows = await db
     .select()
     .from(auditLog)
-    .where(f ? like(auditLog.action, `${f}.%`) : undefined)
+    .where(f ? like(auditLog.action, FILTERS.find((x) => x.key === f)!.like) : undefined)
     .orderBy(desc(auditLog.at), desc(auditLog.id))
     .limit(300);
 
