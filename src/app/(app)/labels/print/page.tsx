@@ -5,6 +5,7 @@ import { Qr } from "@/components/qr";
 import { ButtonLink, Empty, PageHead } from "@/components/ui";
 import { env } from "@/lib/env";
 import { LOC_RE, TAG_RE } from "@/lib/inventory";
+import { LOCATION_KIND_LABEL } from "@/lib/labels";
 import { requireUser } from "@/lib/session";
 import { PrintButton } from "./print-button";
 
@@ -24,7 +25,7 @@ export default async function PrintLabelsPage({ searchParams }: PageProps<"/labe
     tags.length ? db.select({ code: item.tag, name: item.name, sub: item.partNumber }).from(item).where(inArray(item.tag, tags)) : [],
     codes.length ? db.select({ code: location.code, name: location.name, sub: location.kind }).from(location).where(inArray(location.code, codes)) : [],
   ]);
-  const labels = [...locs, ...items];
+  const labels = [...locs.map((l) => ({ ...l, sub: LOCATION_KIND_LABEL[l.sub] ?? l.sub })), ...items];
 
   return (
     <>

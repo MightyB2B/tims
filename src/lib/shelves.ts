@@ -1,18 +1,11 @@
 import "server-only";
-import { desc, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { category, item, location } from "@/db/schema";
 import type { ShelfBox } from "@/components/shelf";
-import { eq } from "drizzle-orm";
+import { subtreeIds } from "@/lib/location-rules";
 
 type Loc = typeof location.$inferSelect;
-
-/** All descendant location ids of `root`, including itself. */
-export function subtreeIds(all: Loc[], rootId: number) {
-  const ids = [rootId];
-  for (let i = 0; i < ids.length; i++) for (const l of all) if (l.parentId === ids[i]) ids.push(l.id);
-  return ids;
-}
 
 /** Build shelf boxes for the given child locations, counting everything stored anywhere inside each. */
 export async function shelfBoxes(all: Loc[], children: Loc[]): Promise<ShelfBox[]> {
@@ -29,6 +22,6 @@ export async function shelfBoxes(all: Loc[], children: Loc[]): Promise<ShelfBox[
   return groups.map(({ c, ids }) => {
     const set = new Set(ids);
     const inside = stored.filter((s) => s.locationId && set.has(s.locationId));
-    return { code: c.code, name: c.name, count: inside.length, thumbs: inside.slice(0, 6).map((s) => ({ photo: s.photo, art: s.art })) };
+    return { code: c.code, name: c.name, kind: c.kind, photo: c.photoId, count: inside.length, thumbs: inside.slice(0, 6).map((s) => ({ photo: s.photo, art: s.art })) };
   });
 }

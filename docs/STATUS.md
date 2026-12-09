@@ -12,6 +12,7 @@
 | 2 | Purchase orders, pipeline board, free USPS/UPS/FedEx tracking, receiving, landed cost | **Done**, on `main` ([PR #9](https://github.com/MightyB2B/tims/pull/9), UI fixes in #10 to #13) |
 | 3 | Test checklists, testing queue, phone test runs, part-out wizard | **Done**, on `main` ([PR #14](https://github.com/MightyB2B/tims/pull/14)) |
 | 4 | Dashboard polish, phone scanning, selling, profit roll-ups, CSV export | **Done**, on `main` ([PR #15](https://github.com/MightyB2B/tims/pull/15)); camera scanning on every phone in review on `feat/camera-scanning` |
+| Locations A | Places and boxes, loose or shelf-row layouts, moving and reordering, location photos and notes | **Built** on `feat/locations-overhaul` |
 
 ## What Phase 1 delivers
 
@@ -34,7 +35,7 @@
   - a timeline and notes
 - Pulled parts each get their own tag and stay linked to their parent, any number of levels deep. Add them one at a time with "Add pulled part", or all at once with the Phase 3 part-out wizard.
 - Photos come from the camera or an upload. They're validated, re-encoded with EXIF and GPS removed, and shown only to signed-in users.
-- Locations nest as rooms, shelves and bins, drawn as a shelf grid with thumbnails.
+- Locations nest as rooms, shelves and bins, drawn as a shelf grid with thumbnails. (Reworked in the locations overhaul, below.)
 - Labels are printable 62 × 29 mm QR labels that open the item or location.
 - The Home page shows the bench queue, value by category, recent items and a failed-sign-in alert.
 
@@ -180,6 +181,24 @@
   - Response time is the same for known and unknown usernames.
 - Production build with the strict nonce-only security policy: no browser errors.
 - Not tested locally: the Docker image build. CI builds it.
+
+## Locations overhaul
+
+The aim is to make locations fit a small shop, not a warehouse: boxes that aren't on a shelf grid. There are three parts.
+
+**A. Model and editing (built)**
+- Two groups of kinds. Places stay put: Room, Shelving unit, Shelf, Drawer, Area. Boxes move: Box, Bin, Tote, Bag. A box can sit anywhere, including the top level or inside another box.
+- Each location shows its contents as loose cards, or as shelf rows with N to a row. New locations take their layout from their kind (rows for shelving units). Existing locations keep rows, so they look the same as before.
+- One "Add a location" form, with "Goes in" set to the top level or any location. Layout, note and photo sit under "more".
+- Moving a location takes everything in it along. It can't go inside itself or anything inside it, and nesting stops at 12 levels. Each item inside gets a "Moved with …" timeline line, and the move is in the audit log as `location.moved`.
+- Up and down buttons reorder a location among the others next to it.
+- One photo and a note per location. The photo is re-encoded like item photos, replaces the old one when you add a new one, and is deleted with the location.
+- The Locations page lists top-level boxes under "Boxes not inside anything".
+- Migration `0004_locations` adds `location.layout`, `notes` and `photo_id`, plus `photo.location_id`.
+
+**B. Putting things away (next):** a searchable location picker with "+ New box here" in the item and receiving forms, "Put this delivery in a new box", "Add items" on a location page, and moving several items at once.
+
+**C. Scanning and cleanup:** scanning a location while another is the target offers to move it there. Deleting a location that isn't empty offers to move its contents up a level first. A "Print its label" prompt after adding a box.
 
 ## Open items
 
