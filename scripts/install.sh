@@ -162,6 +162,7 @@ done
 [[ $EUID -eq 0 ]] || { printf 'Run it as root: sudo bash %s\n' "${TIMS_INSTALLER_NAME:-$0}" >&2; exit 1; }
 [[ -z $MODE || $MODE == docker || $MODE == native ]] || { printf -- '--mode must be docker or native\n' >&2; exit 2; }
 [[ $DIR == /* && $DIR != / ]] || { printf -- '--dir must be an absolute path\n' >&2; exit 2; }
+DIR="${DIR%/}"
 [[ $REF =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { printf -- '--ref has unexpected characters\n' >&2; exit 2; }
 [[ $TAG_PREFIX =~ ^[A-Z0-9]{1,12}$ ]] || { printf -- '--tag-prefix must be 1 to 12 capital letters or digits\n' >&2; exit 2; }
 
@@ -237,7 +238,8 @@ fi
 if [[ $MODE == native ]]; then
   ENV="$NATIVE_ENV"
   DATA_DIR="$NATIVE_HOME/data"
-  APP_DIR="$DIR/app"
+  # Outside the source tree: Next.js would take a top-level app/ folder for its pages.
+  APP_DIR="$DIR-app"
   ok "Native: TIMS runs under systemd as the \"$SVC_USER\" user; data in $DATA_DIR"
 else
   ENV="$DIR/.env"
@@ -444,11 +446,9 @@ if [[ $MODE == native ]]; then
   APP_UID=$(id -u "$SVC_USER")
   install -d -o "$SVC_USER" -g "$SVC_USER" -m 700 "$NATIVE_HOME" "$DATA_DIR" "$NATIVE_HOME/cache"
   install -d -o root -g "$SVC_USER" -m 750 "$(dirname "$NATIVE_ENV")"
-  # The code is root's; the tims group may only pass through to the built app.
-  # Nothing in the source may be writable by anyone but root (the running app/ is set up below).
-  find "$DIR" -path "$APP_DIR" -prune -o \( ! -user root -o ! -group root \) -exec chown -h root:root {} +
-  find "$DIR" -path "$APP_DIR" -prune -o ! -type l -perm /022 -exec chmod go-w {} +
-  chgrp "$SVC_USER" "$DIR"
+  # The source is root's alone; tims only ever reads the built app in $APP_DIR.
+  chown -R -h root:root "$DIR"
+  chmod -R go-w "$DIR"
   chmod 750 "$DIR"
 fi
 
@@ -524,7 +524,7 @@ else
   # build, then assemble what the server needs to run.
   clean_env npm ci --ignore-scripts --no-audit --no-fund >>"$LOG" 2>&1 || die "npm ci failed. The end of $LOG says why."
   clean_env npm run build >>"$LOG" 2>&1 || die "The build failed. The end of $LOG says why."
-  new="$DIR/app.new"
+  new="$APP_DIR.new"
   rm -rf "$new"
   cp -a .next/standalone "$new"
   mkdir -p "$new/.next" "$new/scripts"
@@ -536,10 +536,10 @@ else
   ln -s "$NATIVE_HOME/cache" "$new/.next/cache"
   chown -R "root:$SVC_USER" "$new"
   chmod -R u=rwX,g=rX,o= "$new"
-  rm -rf "$DIR/app.old"
-  [[ -d $APP_DIR ]] && mv "$APP_DIR" "$DIR/app.old"
+  rm -rf "$APP_DIR.old"
+  if [[ -d $APP_DIR ]]; then mv "$APP_DIR" "$APP_DIR.old"; fi
   mv "$new" "$APP_DIR"
-  rm -rf "$DIR/app.old"
+  rm -rf "$APP_DIR.old"
   ok "Built into $APP_DIR (owned by root, readable by $SVC_USER)"
 
   cat >"$UNIT" <<EOF

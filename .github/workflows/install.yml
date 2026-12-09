@@ -144,11 +144,11 @@ jobs:
           # Settings: root writes, tims reads. Data: tims only. Code: tims can read, not change.
           test "$(sudo stat -c '%a %U %G' /etc/tims/tims.env)" = "640 root tims"
           test "$(sudo stat -c '%a %U' /var/lib/tims/data)" = "700 tims"
-          test "$(sudo stat -c '%U' /opt/tims/app/server.js)" = root
-          if sudo -u tims touch /opt/tims/app/x; then exit 1; fi
-          sudo stat -c '%a %U:%G %n' /opt/tims /opt/tims/.env.example /opt/tims/app
+          test "$(sudo stat -c '%U' /opt/tims-app/server.js)" = root
+          if sudo -u tims touch /opt/tims-app/x; then exit 1; fi
+          sudo stat -c '%a %U:%G %n' /opt/tims /opt/tims/.env.example /opt/tims-app
           id tims
-          if sudo -u tims touch /opt/tims/.env.example; then exit 1; fi
+          if sudo -u tims cat /opt/tims/.env.example; then exit 1; fi
           if sudo -u tims touch /opt/tims/x; then exit 1; fi
           sudo grep -qE '^TIMS_SESSION_SECRET=[0-9a-f]{64}$' /etc/tims/tims.env
           sudo grep '^TIMS_SESSION_SECRET=' /etc/tims/tims.env | sha256sum > secret.sha

@@ -65,7 +65,8 @@ What's different from the Docker mode:
 
 | What | Where | Who |
 |---|---|---|
-| Code and the built app | `/opt/tims`, `/opt/tims/app` | root owns it; `tims` can read the app but not change it |
+| Source code | `/opt/tims` | root only |
+| Built app | `/opt/tims-app` | root owns it; `tims` can read it but not change it |
 | Settings | `/etc/tims/tims.env` | root can change it; `tims` can read it |
 | Database and photos | `/var/lib/tims/data` | only `tims` |
 | Caddy settings | `/etc/caddy/Caddyfile` | written by the installer; an existing one is saved as `Caddyfile.before-tims` |
