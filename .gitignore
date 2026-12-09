@@ -20,3 +20,8 @@ coverage/
 *.log
 .vscode/
 .idea/
+
+# Native installs build into these (scripts/install.sh --mode native)
+/app/
+/app.new/
+/app.old/

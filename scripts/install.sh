@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
-# TIMS installer for Ubuntu 22.04 / 24.04 VPSes.
+# TIMS installer for Ubuntu 22.04 / 24.04 servers.
 #
-# Sets up Docker, the firewall, swap, automatic security updates and nightly backups, then installs
-# (or upgrades) TIMS behind Caddy with automatic HTTPS and prints the one-time Owner setup link.
+# Sets up the firewall, swap, automatic security updates and nightly backups, then installs (or
+# upgrades) TIMS behind Caddy with automatic HTTPS and prints the one-time Owner setup link.
 # Running it again on an installed server upgrades TIMS and keeps your settings and data.
+#
+# Two ways to run TIMS:
+#   docker  (default) TIMS and Caddy in containers.
+#   native  No Docker: Node.js 24 and Caddy from their apt repositories, and TIMS runs under
+#           systemd as its own "tims" system user. Suits bare-metal servers.
 #
 # Read it before you run it:
 #   curl -fsSLo install.sh https://raw.githubusercontent.com/MightyB2B/tims/main/scripts/install.sh
@@ -11,18 +16,19 @@
 #   sudo bash install.sh
 #
 # Options (all optional; you're asked for anything missing):
-#   --domain NAME      the address TIMS is served at, e.g. tims.example.com
-#   --dir PATH         where TIMS lives (default /opt/tims)
-#   --ref NAME         git branch or tag to install (default main)
-#   --repo URL         git repository (default https://github.com/MightyB2B/tims.git)
-#   --tag-prefix TEXT  asset tag prefix for new installs (default TIMS)
-#   --yes              don't ask; take the defaults (needs --domain on a new install)
-#   --skip-firewall    leave the firewall alone
-#   --skip-dns-check   don't check that the domain points here
-#   --skip-updates     don't set up automatic security updates
-#   --skip-swap        don't add swap on small servers
-#   --skip-backups     don't set up nightly database backups
-#   -h, --help         show this help
+#   --mode docker|native  how TIMS runs (default docker; an existing install keeps its mode)
+#   --domain NAME         the address TIMS is served at, e.g. tims.example.com
+#   --dir PATH            where the TIMS code lives (default /opt/tims)
+#   --ref NAME            git branch or tag to install (default main)
+#   --repo URL            git repository (default https://github.com/MightyB2B/tims.git)
+#   --tag-prefix TEXT     asset tag prefix for new installs (default TIMS)
+#   --yes                 don't ask; take the defaults (needs --domain on a new install)
+#   --skip-firewall       leave the firewall alone
+#   --skip-dns-check      don't check that the domain points here
+#   --skip-updates        don't set up automatic security updates
+#   --skip-swap           don't add swap on small servers
+#   --skip-backups        don't set up nightly database backups
+#   -h, --help            show this help
 
 set -Eeuo pipefail
 umask 027
@@ -33,7 +39,7 @@ umask 027
 if [[ -z ${TIMS_INSTALLER_COPY:-} && -f $0 ]]; then
   copy=$(mktemp /tmp/tims-install.XXXXXX)
   cat -- "$0" >"$copy"
-  TIMS_INSTALLER_COPY="$copy" exec bash "$copy" "$@"
+  TIMS_INSTALLER_COPY="$copy" TIMS_INSTALLER_NAME="$0" exec bash "$copy" "$@"
 fi
 trap 'if [[ -n ${TIMS_INSTALLER_COPY:-} ]]; then rm -f -- "$TIMS_INSTALLER_COPY"; fi' EXIT
 
@@ -41,6 +47,7 @@ trap 'if [[ -n ${TIMS_INSTALLER_COPY:-} ]]; then rm -f -- "$TIMS_INSTALLER_COPY"
 REPO="https://github.com/MightyB2B/tims.git"
 REF="main"
 DIR="/opt/tims"
+MODE=""
 DOMAIN=""
 TAG_PREFIX="TIMS"
 ASSUME_YES=0
@@ -51,7 +58,14 @@ SKIP_SWAP=0
 SKIP_BACKUPS=0
 LOG="/var/log/tims-install.log"
 BACKUP_DIR="/var/backups/tims"
-APP_UID=1000 # the "node" user inside the TIMS image
+
+# Native mode: who TIMS runs as, and where its settings and data live.
+SVC_USER="tims"
+NATIVE_HOME="/var/lib/tims"
+NATIVE_ENV="/etc/tims/tims.env"
+UNIT="/etc/systemd/system/tims.service"
+NODE_MAJOR=24
+APP_PORT=3000
 
 # ───────────────────────────── output ─────────────────────────────
 if [[ -t 1 ]]; then
@@ -111,9 +125,24 @@ set_env() {
 }
 get_env() { grep -m1 "^$2=" "$1" 2>/dev/null | cut -d= -f2- || true; }
 
+# Adds an apt repository with its signing key, readable by apt.
+add_apt_repo() {
+  local name="$1" key_url="$2" line="$3" key="/etc/apt/keyrings/$1.gpg"
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL "$key_url" | gpg --dearmor --yes -o "$key"
+  chmod 644 "$key"
+  printf '%s\n' "${line//@KEY@/$key}" >"/etc/apt/sources.list.d/$name.list"
+  chmod 644 "/etc/apt/sources.list.d/$name.list"
+}
+
+# Runs a build command with only the system Node on the PATH, so a Node from elsewhere
+# (nvm, /usr/local) can't be picked up by npm's "#!/usr/bin/env node".
+clean_env() { env -i HOME=/root PATH=/usr/bin:/bin:/usr/sbin:/sbin NEXT_TELEMETRY_DISABLED=1 "$@"; }
+
 # ───────────────────────────── arguments ─────────────────────────────
 while (($#)); do
   case "$1" in
+    --mode) MODE="${2:-}"; shift 2 ;;
     --domain) DOMAIN="${2:-}"; shift 2 ;;
     --dir) DIR="${2:-}"; shift 2 ;;
     --ref) REF="${2:-}"; shift 2 ;;
@@ -130,7 +159,8 @@ while (($#)); do
   esac
 done
 
-[[ $EUID -eq 0 ]] || { printf 'Run it as root: sudo bash %s\n' "$0" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || { printf 'Run it as root: sudo bash %s\n' "${TIMS_INSTALLER_NAME:-$0}" >&2; exit 1; }
+[[ -z $MODE || $MODE == docker || $MODE == native ]] || { printf -- '--mode must be docker or native\n' >&2; exit 2; }
 [[ $DIR == /* && $DIR != / ]] || { printf -- '--dir must be an absolute path\n' >&2; exit 2; }
 [[ $REF =~ ^[A-Za-z0-9._/-]{1,100}$ ]] || { printf -- '--ref has unexpected characters\n' >&2; exit 2; }
 [[ $TAG_PREFIX =~ ^[A-Z0-9]{1,12}$ ]] || { printf -- '--tag-prefix must be 1 to 12 capital letters or digits\n' >&2; exit 2; }
@@ -143,7 +173,7 @@ exec > >(tee -a "$LOG") 2>&1
 printf '\n===== %s · TIMS installer =====\n' "$(date -Is)" >>"$LOG"
 
 printf '%sTIMS installer%s\n' "$B" "$N"
-printf '%sDocker, a firewall, HTTPS through Caddy, backups and updates. Safe to run again to upgrade.%s\n' "$D" "$N"
+printf '%sA firewall, HTTPS through Caddy, backups and updates. Safe to run again to upgrade.%s\n' "$D" "$N"
 
 # ───────────────────────────── 1. checks ─────────────────────────────
 step "Checking this server"
@@ -170,26 +200,70 @@ if ((FREE_GB < 5)); then
 fi
 ok "${FREE_GB} GB free disk"
 
+# What's here already decides the mode of an upgrade.
+FOUND=""
+if [[ -f $NATIVE_ENV && -f $UNIT ]]; then FOUND=native
+elif [[ -d $DIR/.git && -f $DIR/.env ]]; then FOUND=docker
+fi
 UPGRADE=0
-if [[ -d $DIR/.git && -f $DIR/.env ]]; then
+if [[ -n $FOUND ]]; then
   UPGRADE=1
-  ok "TIMS is already installed in $DIR: this run upgrades it and keeps your settings and data"
+  if [[ -n $MODE && $MODE != "$FOUND" ]]; then
+    die "TIMS is already installed here in $FOUND mode. Switching to $MODE isn't automatic: back up, remove the old install, then run this again."
+  fi
+  MODE=$FOUND
+  ok "TIMS is already installed ($MODE mode): this run upgrades it and keeps your settings and data"
 fi
 
-# Ports 80 and 443 must be free, unless our own Caddy holds them.
+# ───────────────────────────── 2. how TIMS runs ─────────────────────────────
+step "How TIMS runs"
+if [[ -z $MODE ]]; then
+  if ((ASSUME_YES)) || [[ ! -t 0 ]]; then
+    MODE=docker
+  else
+    info "1) Docker (recommended): TIMS and Caddy run in containers, set up for you."
+    info "2) Native: no Docker. Node.js and Caddy are installed from their apt repositories, and"
+    info "   TIMS runs under systemd as its own \"$SVC_USER\" system user. Suits bare-metal servers."
+    while true; do
+      choice=$(ask "Choose 1 or 2" 1)
+      case "$choice" in
+        1) MODE=docker; break ;;
+        2) MODE=native; break ;;
+        *) warn "Type 1 or 2." ;;
+      esac
+    done
+  fi
+fi
+if [[ $MODE == native ]]; then
+  ENV="$NATIVE_ENV"
+  DATA_DIR="$NATIVE_HOME/data"
+  APP_DIR="$DIR/app"
+  ok "Native: TIMS runs under systemd as the \"$SVC_USER\" user; data in $DATA_DIR"
+else
+  ENV="$DIR/.env"
+  DATA_DIR="$DIR/data"
+  APP_UID=1000 # the "node" user inside the TIMS image
+  ok "Docker: TIMS and Caddy run in containers; data in $DATA_DIR"
+fi
+
+# Ports must be free on a new install (an upgrade's own Caddy and TIMS hold them already).
 if ((!UPGRADE)) && command -v ss >/dev/null; then
-  busy=$(ss -Hltnp '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v docker-proxy || true)
+  ports='( sport = :80 or sport = :443 )'
+  [[ $MODE == native ]] && ports="( sport = :80 or sport = :443 or sport = :$APP_PORT )"
+  busy=$(ss -Hltnp "$ports" 2>/dev/null | grep -v docker-proxy || true)
+  # A native install that stopped part-way has already installed and started Caddy.
+  if [[ $MODE == native ]]; then busy=$(printf '%s\n' "$busy" | grep -v '"caddy"' || true); fi
   if [[ -n $busy ]]; then
-    warn "Something else is using port 80 or 443:"
+    warn "Something else is using a port TIMS needs (80, 443$([[ $MODE == native ]] && echo ", $APP_PORT")):"
     printf '%s\n' "$busy" | sed 's/^/      /'
-    die "Stop that web server (for example: systemctl disable --now nginx apache2), then run this again."
+    die "Stop that service (for example: systemctl disable --now nginx apache2), then run this again."
   fi
 fi
 
-# ───────────────────────────── 2. domain ─────────────────────────────
+# ───────────────────────────── 3. domain ─────────────────────────────
 step "Choosing the address"
 if ((UPGRADE)); then
-  current=$(get_env "$DIR/.env" TIMS_DOMAIN)
+  current=$(get_env "$ENV" TIMS_DOMAIN)
   DOMAIN="${DOMAIN:-$current}"
 fi
 while ! valid_domain "$DOMAIN"; do
@@ -232,31 +306,52 @@ else
   fi
 fi
 
-# ───────────────────────────── 3. packages ─────────────────────────────
+# ───────────────────────────── 4. packages ─────────────────────────────
 step "Installing system packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq ca-certificates curl git gnupg openssl sqlite3 ufw cron >/dev/null
 ok "git, openssl, sqlite3, ufw, cron"
 
-if docker compose version >/dev/null 2>&1; then
-  ok "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo installed), $(docker compose version --short)"
+if [[ $MODE == docker ]]; then
+  if docker compose version >/dev/null 2>&1; then
+    ok "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null || echo installed), $(docker compose version --short)"
+  else
+    info "Installing Docker from Docker's own package repository…"
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+    chmod a+r /etc/apt/keyrings/docker.asc
+    printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
+      "$(dpkg --print-architecture)" "${UBUNTU_CODENAME:-$VERSION_CODENAME}" >/etc/apt/sources.list.d/docker.list
+    chmod 644 /etc/apt/sources.list.d/docker.list
+    apt-get update -qq
+    apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
+    systemctl enable --now docker >/dev/null 2>&1 || true
+    ok "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short)"
+  fi
 else
-  info "Installing Docker from Docker's own package repository…"
-  install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-  chmod a+r /etc/apt/keyrings/docker.asc
-  printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
-    "$(dpkg --print-architecture)" "${UBUNTU_CODENAME:-$VERSION_CODENAME}" >/etc/apt/sources.list.d/docker.list
-  apt-get update -qq
-  apt-get install -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >/dev/null
-  systemctl enable --now docker >/dev/null 2>&1 || true
-  ok "Docker $(docker version --format '{{.Server.Version}}'), $(docker compose version --short)"
+  node_major=$(/usr/bin/node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
+  if [[ $node_major != "$NODE_MAJOR" ]]; then
+    info "Installing Node.js $NODE_MAJOR from NodeSource's package repository…"
+    add_apt_repo nodesource https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
+      "deb [signed-by=@KEY@] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main"
+    apt-get update -qq
+    apt-get install -y -qq nodejs >/dev/null
+  fi
+  ok "Node.js $(/usr/bin/node --version)"
+  if ! command -v caddy >/dev/null; then
+    info "Installing Caddy from Caddy's own package repository…"
+    add_apt_repo caddy https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
+      "deb [signed-by=@KEY@] https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main"
+    apt-get update -qq
+    apt-get install -y -qq caddy >/dev/null
+  fi
+  ok "Caddy $(caddy version | awk '{print $1}')"
 fi
 
-# ───────────────────────────── 4. swap ─────────────────────────────
+# ───────────────────────────── 5. swap ─────────────────────────────
 step "Memory for the build"
-# Building TIMS needs about 2 GB. Small VPSes get a swap file so the build doesn't run out.
+# Building TIMS needs about 2 GB. Small servers get a swap file so the build doesn't run out.
 if ((SKIP_SWAP)); then
   info "Skipped (--skip-swap)."
 elif ((MEM_MB + SWAP_MB >= 2500)); then
@@ -277,7 +372,7 @@ else
   fi
 fi
 
-# ───────────────────────────── 5. firewall ─────────────────────────────
+# ───────────────────────────── 6. firewall ─────────────────────────────
 step "Firewall"
 if ((SKIP_FIREWALL)); then
   info "Skipped (--skip-firewall)."
@@ -303,7 +398,7 @@ if sshd -T 2>/dev/null | grep -qi '^passwordauthentication yes'; then
   info "in /etc/ssh/sshd_config and run: systemctl reload ssh"
 fi
 
-# ───────────────────────────── 6. security updates ─────────────────────────────
+# ───────────────────────────── 7. security updates ─────────────────────────────
 step "Automatic security updates"
 if ((SKIP_UPDATES)); then
   info "Skipped (--skip-updates)."
@@ -315,9 +410,9 @@ else
   warn "Not set up. Remember to run apt upgrade regularly."
 fi
 
-# ───────────────────────────── 7. code ─────────────────────────────
+# ───────────────────────────── 8. code ─────────────────────────────
 step "Getting TIMS ($REF)"
-if ((UPGRADE)); then
+if [[ -d $DIR/.git ]]; then
   git -C "$DIR" fetch --quiet --tags origin
   before=$(git -C "$DIR" rev-parse --short HEAD)
   if git -C "$DIR" show-ref --verify --quiet "refs/remotes/origin/$REF"; then
@@ -335,15 +430,35 @@ else
   ok "Cloned into $DIR ($(git -C "$DIR" rev-parse --short HEAD))"
 fi
 
-# ───────────────────────────── 8. settings ─────────────────────────────
+# ───────────────────────────── 9. user and settings ─────────────────────────────
 step "Settings"
-ENV="$DIR/.env"
+if [[ $MODE == native ]]; then
+  # A system account with no password, no login shell and no home of its own to log in to.
+  if ! id "$SVC_USER" >/dev/null 2>&1; then
+    useradd --system --user-group --home-dir "$NATIVE_HOME" --no-create-home \
+      --shell /usr/sbin/nologin --comment "TIMS app" "$SVC_USER"
+    ok "Created the \"$SVC_USER\" system user (no password, no login shell)"
+  else
+    ok "Using the existing \"$SVC_USER\" system user"
+  fi
+  APP_UID=$(id -u "$SVC_USER")
+  install -d -o "$SVC_USER" -g "$SVC_USER" -m 700 "$NATIVE_HOME" "$DATA_DIR" "$NATIVE_HOME/cache"
+  install -d -o root -g "$SVC_USER" -m 750 "$(dirname "$NATIVE_ENV")"
+  # The code is root's; the tims group may only pass through to the built app.
+  chgrp "$SVC_USER" "$DIR"
+  chmod 750 "$DIR"
+fi
+
 if [[ ! -f $ENV ]]; then
   cp "$DIR/.env.example" "$ENV"
   set_env "$ENV" TIMS_TAG_PREFIX "$TAG_PREFIX"
   ok "Created $ENV"
 fi
-chmod 600 "$ENV"
+if [[ $MODE == native ]]; then
+  chown "root:$SVC_USER" "$ENV" && chmod 640 "$ENV" # TIMS reads it; only root changes it
+else
+  chmod 600 "$ENV"
+fi
 set_env "$ENV" TIMS_DOMAIN "$DOMAIN"
 if [[ $(get_env "$ENV" TIMS_SESSION_SECRET | tr -d '[:space:]' | wc -c) -lt 32 ]]; then
   set_env "$ENV" TIMS_SESSION_SECRET "$(openssl rand -hex 32)"
@@ -354,12 +469,14 @@ fi
 ok "Domain $DOMAIN, tag prefix $(get_env "$ENV" TIMS_TAG_PREFIX)"
 info "Carrier tracking keys are optional; see docs/DEPLOY.md to add them to $ENV."
 
-mkdir -p "$DIR/data"
-chown "$APP_UID:$APP_UID" "$DIR/data"
-chmod 700 "$DIR/data"
-ok "Data folder $DIR/data (owned by the app's user)"
+if [[ $MODE == docker ]]; then
+  mkdir -p "$DATA_DIR"
+  chown "$APP_UID:$APP_UID" "$DATA_DIR"
+  chmod 700 "$DATA_DIR"
+fi
+ok "Data folder $DATA_DIR (only the app's user can open it)"
 
-# ───────────────────────────── 9. backups ─────────────────────────────
+# ───────────────────────────── 10. backups ─────────────────────────────
 step "Nightly backups"
 if ((SKIP_BACKUPS)); then
   info "Skipped (--skip-backups)."
@@ -367,14 +484,14 @@ else
   install -d -m 700 "$BACKUP_DIR"
   cat >/usr/local/sbin/tims-backup <<EOF
 #!/usr/bin/env bash
-# Nightly consistent snapshot of the TIMS database (photos are in $DIR/data/photos). Keeps 14 days.
+# Nightly consistent snapshot of the TIMS database (photos are in $DATA_DIR/photos). Keeps 14 days.
 # sqlite3 runs as the app's user (uid $APP_UID): run as root, it could leave root-owned -wal/-shm
 # files that TIMS then can't open.
 set -euo pipefail
 umask 077
-db="$DIR/data/tims.db"
+db="$DATA_DIR/tims.db"
 [[ -f \$db ]] || exit 0
-tmp="$DIR/data/.backup.db"
+tmp="$DATA_DIR/.backup.db"
 rm -f "\$tmp"
 setpriv --reuid=$APP_UID --regid=$APP_UID --clear-groups sqlite3 "\$db" ".backup '\$tmp'"
 out="$BACKUP_DIR/tims-\$(date +%F).db"
@@ -387,28 +504,138 @@ EOF
   printf '# TIMS: nightly database snapshot (written by scripts/install.sh)\n17 3 * * * root /usr/local/sbin/tims-backup\n' >/etc/cron.d/tims-backup
   chmod 644 /etc/cron.d/tims-backup
   ok "Every night at 03:17 to $BACKUP_DIR (14 days kept)"
-  info "Copy $BACKUP_DIR and $DIR/data/photos off the server too (restic or rclone)."
+  info "Copy $BACKUP_DIR and $DATA_DIR/photos off the server too (restic or rclone)."
 fi
 
-# ───────────────────────────── 10. start ─────────────────────────────
+# ───────────────────────────── 11. build and start ─────────────────────────────
 step "Building and starting TIMS"
 info "The first build takes a few minutes${D} (output in $LOG)${N}"
 cd "$DIR"
-docker compose build --pull >>"$LOG" 2>&1 || die "The build failed. The end of $LOG says why."
-docker compose up -d --remove-orphans >>"$LOG" 2>&1 || die "TIMS didn't start. Try: cd $DIR && docker compose logs"
-ok "Containers started"
 
-printf '    Waiting for TIMS to report healthy'
-tims_id=$(docker compose ps -q tims)
+if [[ $MODE == docker ]]; then
+  docker compose build --pull >>"$LOG" 2>&1 || die "The build failed. The end of $LOG says why."
+  docker compose up -d --remove-orphans >>"$LOG" 2>&1 || die "TIMS didn't start. Try: cd $DIR && docker compose logs"
+  ok "Containers started"
+else
+  # The same steps as the Dockerfile: install exactly what the lockfile says (no install scripts),
+  # build, then assemble what the server needs to run.
+  clean_env npm ci --ignore-scripts --no-audit --no-fund >>"$LOG" 2>&1 || die "npm ci failed. The end of $LOG says why."
+  clean_env npm run build >>"$LOG" 2>&1 || die "The build failed. The end of $LOG says why."
+  new="$DIR/app.new"
+  rm -rf "$new"
+  cp -a .next/standalone "$new"
+  mkdir -p "$new/.next" "$new/scripts"
+  cp -a .next/static "$new/.next/static"
+  cp -a drizzle "$new/drizzle"
+  cp scripts/reset-link.mjs "$new/scripts/"
+  # Next's runtime cache goes to TIMS's own writable folder; the app itself stays read-only.
+  rm -rf "$new/.next/cache"
+  ln -s "$NATIVE_HOME/cache" "$new/.next/cache"
+  chown -R "root:$SVC_USER" "$new"
+  chmod -R u=rwX,g=rX,o= "$new"
+  rm -rf "$DIR/app.old"
+  [[ -d $APP_DIR ]] && mv "$APP_DIR" "$DIR/app.old"
+  mv "$new" "$APP_DIR"
+  rm -rf "$DIR/app.old"
+  ok "Built into $APP_DIR (owned by root, readable by $SVC_USER)"
+
+  cat >"$UNIT" <<EOF
+# Written by the TIMS installer (scripts/install.sh). Re-running the installer rewrites it.
+[Unit]
+Description=TIMS (Tech Inventory Management System)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$SVC_USER
+Group=$SVC_USER
+WorkingDirectory=$APP_DIR
+EnvironmentFile=$NATIVE_ENV
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 TIMS_DATA_DIR=$DATA_DIR HOSTNAME=127.0.0.1 PORT=$APP_PORT
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+# The same limits as the container: read-only system, writable data only, no privileges.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=$NATIVE_HOME
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  chmod 644 "$UNIT"
+
+  # Caddy: the repository's Caddyfile, pointed at the local TIMS instead of the container.
+  caddyfile=/etc/caddy/Caddyfile
+  if [[ -f $caddyfile ]] && ! grep -q 'Written by the TIMS installer' "$caddyfile"; then
+    cp "$caddyfile" "$caddyfile.before-tims"
+    info "Saved the previous Caddyfile as $caddyfile.before-tims"
+  fi
+  {
+    printf '# Written by the TIMS installer (scripts/install.sh) from the repository Caddyfile.\n'
+    sed -e "s|{\$TIMS_DOMAIN}|$DOMAIN|" -e "s|reverse_proxy tims:3000|reverse_proxy 127.0.0.1:$APP_PORT|" "$DIR/Caddyfile"
+  } >"$caddyfile"
+  chmod 644 "$caddyfile"
+  caddy validate --config "$caddyfile" --adapter caddyfile >>"$LOG" 2>&1 || die "The Caddyfile didn't validate. The end of $LOG says why."
+
+  # Account recovery helper: runs reset-link.mjs as the tims user with TIMS's settings.
+  cat >/usr/local/sbin/tims-reset-link <<EOF
+#!/usr/bin/env bash
+# Prints a one-time password reset link for a TIMS user. Usage: tims-reset-link <username> [--reset-two-step]
+exec systemd-run --quiet --pipe --wait --collect --uid=$SVC_USER --gid=$SVC_USER \\
+  -p EnvironmentFile=$NATIVE_ENV -p WorkingDirectory=$APP_DIR \\
+  -E NODE_ENV=production -E TIMS_DATA_DIR=$DATA_DIR \\
+  /usr/bin/node scripts/reset-link.mjs "\$@"
+EOF
+  chmod 750 /usr/local/sbin/tims-reset-link
+
+  systemctl daemon-reload
+  systemctl enable --quiet tims caddy
+  systemctl restart tims
+  systemctl reload caddy 2>/dev/null || systemctl restart caddy
+  ok "tims.service and Caddy started"
+fi
+
+printf '    Waiting for TIMS to answer'
+up=0
 for _ in $(seq 1 60); do
-  state=$(docker inspect -f '{{.State.Health.Status}}' "$tims_id" 2>/dev/null || echo starting)
-  [[ $state == healthy ]] && break
+  if [[ $MODE == docker ]]; then
+    state=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q tims)" 2>/dev/null || echo starting)
+    [[ $state == healthy ]] && up=1
+  else
+    [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$APP_PORT/login" || true) == 200 ]] && up=1
+  fi
+  ((up)) && break
   printf '.'
   sleep 3
 done
 printf '\n'
-[[ ${state:-} == healthy ]] || die "TIMS didn't become healthy. See: cd $DIR && docker compose logs tims"
-ok "TIMS is healthy"
+if ((!up)); then
+  if [[ $MODE == docker ]]; then die "TIMS didn't become healthy. See: cd $DIR && docker compose logs tims"; fi
+  die "TIMS didn't start. See: journalctl -u tims -n 50"
+fi
+ok "TIMS is up"
 
 printf '    Checking https://%s' "$DOMAIN"
 code=000
@@ -424,13 +651,13 @@ if [[ $code == 200 ]]; then
   ok "Caddy is serving TIMS over HTTPS"
 else
   warn "No answer over HTTPS yet (HTTP $code). Caddy keeps trying to get the certificate;"
-  info "check with: cd $DIR && docker compose logs caddy"
+  if [[ $MODE == docker ]]; then info "check with: cd $DIR && docker compose logs caddy"; else info "check with: journalctl -u caddy -n 50"; fi
 fi
-docker image prune -f >/dev/null 2>&1 || true
+if [[ $MODE == docker ]]; then docker image prune -f >/dev/null 2>&1 || true; fi
 
 # ───────────────────────────── setup link ─────────────────────────────
 # Read as the app's user, for the same reason as the backup job.
-users=$(setpriv --reuid=$APP_UID --regid=$APP_UID --clear-groups sqlite3 -readonly "$DIR/data/tims.db" 'SELECT count(*) FROM "user";' 2>/dev/null || true)
+users=$(setpriv --reuid="$APP_UID" --regid="$APP_UID" --clear-groups sqlite3 -readonly "$DATA_DIR/tims.db" 'SELECT count(*) FROM "user";' 2>/dev/null || true)
 [[ $users =~ ^[0-9]+$ ]] || users="?"
 link=""
 if [[ $users == 0 || $users == "?" ]]; then
@@ -438,11 +665,21 @@ if [[ $users == 0 || $users == "?" ]]; then
   # Restart it and take the link it prints now: one already in the logs may have expired (24 h)
   # or been lost when the container was recreated.
   step "Owner setup link"
-  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  docker compose restart tims >>"$LOG" 2>&1 || true
+  if [[ $MODE == docker ]]; then
+    since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    docker compose restart tims >>"$LOG" 2>&1 || true
+  else
+    since=$(date '+%Y-%m-%d %H:%M:%S')
+    systemctl restart tims
+  fi
   printf '    Waiting for a fresh link'
   for _ in $(seq 1 40); do
-    link=$(docker compose logs --no-log-prefix --since "$since" tims 2>/dev/null | grep -oE 'https?://[^[:space:]]+/welcome#[A-Za-z0-9_-]+' | tail -n1 || true)
+    if [[ $MODE == docker ]]; then
+      logs=$(docker compose logs --no-log-prefix --since "$since" tims 2>/dev/null || true)
+    else
+      logs=$(journalctl -u tims --since "$since" -o cat --no-pager 2>/dev/null || true)
+    fi
+    link=$(printf '%s\n' "$logs" | grep -oE 'https?://[^[:space:]]+/welcome#[A-Za-z0-9_-]+' | tail -n1 || true)
     [[ -n $link ]] && break
     printf '.'
     sleep 3
@@ -453,32 +690,45 @@ if [[ $users == 0 || $users == "?" ]]; then
   elif [[ $users == "?" ]]; then
     ok "No new link: an Owner account probably exists already"
   else
-    warn "TIMS didn't print a setup link. See: cd $DIR && docker compose logs tims"
+    warn "TIMS didn't print a setup link. See the logs (commands below)."
   fi
 fi
 
 # ───────────────────────────── done ─────────────────────────────
-
 if ((UPGRADE)); then done_word=upgraded; else done_word=installed; fi
 {
   printf '\n%s%sTIMS is %s.%s\n\n' "$B" "$G" "$done_word" "$N"
   printf '  Address     https://%s\n' "$DOMAIN"
-  printf '  Installed   %s  (settings in .env, data in data/)\n' "$DIR"
+  if [[ $MODE == docker ]]; then
+    printf '  Installed   %s in Docker  (settings in .env, data in data/)\n' "$DIR"
+  else
+    printf '  Installed   %s, running as the "%s" user under systemd\n' "$APP_DIR" "$SVC_USER"
+    printf '  Settings    %s\n' "$NATIVE_ENV"
+    printf '  Data        %s\n' "$DATA_DIR"
+  fi
   if [[ -n $link ]]; then
     printf '\n  %sCreate the Owner account with this one-time link (valid 24 hours):%s\n\n' "$B" "$N"
     printf '    %s\n\n' "$link"
     printf '  It is kept out of the install log. Anyone who opens it first becomes the Owner, so use it now.\n'
     printf '  Lost it, or it expired? Run this installer again for a new one.\n'
   elif [[ $users == 0 ]]; then
-    printf '\n  %sNo accounts yet, and TIMS printed no setup link.%s See: cd %s && docker compose logs tims\n' "$Y" "$N" "$DIR"
+    printf '\n  %sNo accounts yet, and TIMS printed no setup link.%s Check the logs below.\n' "$Y" "$N"
   else
     printf '\n  Sign in with your existing account. Locked out? See "Locked out" below.\n'
   fi
-  printf '\n  Useful commands (run in %s):\n' "$DIR"
-  printf '    Upgrade        sudo bash scripts/install.sh\n'
-  printf '    Logs           docker compose logs -f tims\n'
-  printf '    Restart        docker compose restart\n'
-  printf '    Locked out     docker compose exec tims node scripts/reset-link.mjs <username>\n'
+  if [[ $MODE == docker ]]; then
+    printf '\n  Useful commands (run in %s):\n' "$DIR"
+    printf '    Upgrade        sudo bash scripts/install.sh\n'
+    printf '    Logs           docker compose logs -f tims\n'
+    printf '    Restart        docker compose restart\n'
+    printf '    Locked out     docker compose exec tims node scripts/reset-link.mjs <username>\n'
+  else
+    printf '\n  Useful commands:\n'
+    printf '    Upgrade        sudo bash %s/scripts/install.sh\n' "$DIR"
+    printf '    Logs           journalctl -u tims -f\n'
+    printf '    Restart        sudo systemctl restart tims\n'
+    printf '    Locked out     sudo tims-reset-link <username>\n'
+  fi
   printf '    Backup now     sudo /usr/local/sbin/tims-backup\n\n'
 } >&3
-printf '%s · finished (%s)\n' "$(date -Is)" "$done_word" >>"$LOG"
+printf '%s · finished (%s, %s)\n' "$(date -Is)" "$done_word" "$MODE" >>"$LOG"
