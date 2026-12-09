@@ -4,7 +4,7 @@
 
 It does the same job as InvenTree, but it's built around one idea: **every physical thing is one Item.** A console, the motherboard you pull out of it and the chip you pull off that board are all Items. Each has its own tag, photo, location and history, and each is linked to the Item it came from.
 
-> **Status: planning.** No code yet. The plan and mock-ups are in [`docs/`](docs/). Phase 1 is next.
+> **Status: Phase 1 built.** It covers sign-in and users, Items with photos and pulled parts, drawn locations, search and QR labels, plus Docker deployment. Purchases, tracking, testing and the part-out wizard come next.
 
 ## What it does
 
@@ -17,12 +17,12 @@ It does the same job as InvenTree, but it's built around one idea: **every physi
 - **Secure sign-in.** Invite-only accounts with Owner, Editor and Viewer roles, two-step sign-in and passkeys. Built against the OWASP Top 10:2025; see [`docs/SECURITY-DESIGN.md`](docs/SECURITY-DESIGN.md).
 - **Visual first.** Photos on everything, with Board, Gallery and List views. Colour is only used for status.
 
-## Planned stack
+## Stack
 
 | Layer | Choice |
 |---|---|
 | App | Next.js with TypeScript |
-| UI | Tailwind CSS, shadcn/ui, Geist font, light and dark themes |
+| UI | Tailwind CSS, Geist font, light and dark themes, hand-drawn SVG part art |
 | Auth | Better Auth with Argon2id hashing, TOTP, passkeys and rate limits |
 | Database | SQLite through Drizzle ORM: one file, easy to back up |
 | Photos | Stored on disk, thumbnails made with sharp |
@@ -30,19 +30,21 @@ It does the same job as InvenTree, but it's built around one idea: **every physi
 
 ## Running it
 
-The goal is that you can run it on an Ubuntu server with a few commands:
+On an Ubuntu server with Docker:
 
 ```bash
 git clone https://github.com/MightyB2B/tims.git && cd tims
-cp .env.example .env   # set your domain and generate the secrets
-docker compose up -d
+cp .env.example .env   # set TIMS_DOMAIN and TIMS_SESSION_SECRET
+mkdir -p data && sudo chown 1000:1000 data
+docker compose up -d --build
+docker compose logs tims | grep -A2 setup   # one-time link to create the Owner
 ```
 
-These commands won't work until Phase 1 adds the Dockerfile and `docker-compose.yml`. [`docs/DEPLOY.md`](docs/DEPLOY.md) has the full VPS guide.
+[`docs/DEPLOY.md`](docs/DEPLOY.md) has the full VPS guide, backups, account recovery and local development.
 
 ## Roadmap
 
-1. **Items, locations, labels:** the app shell, sign-in with two-step and passkeys, users and roles, photos, Item pages with the parts grid, drawn shelves, search, QR labels and Docker deployment.
+1. **Items, locations, labels** (done): the app shell, sign-in with two-step and passkeys, users and roles, photos, Item pages with the parts grid, drawn shelves, search, QR labels and Docker deployment.
 2. **Purchases and receiving:** purchase orders, the pipeline board, USPS/UPS/FedEx tracking and landed cost.
 3. **Testing and part-out:** test templates, the testing queue, phone test runs and the part-out wizard.
 4. **Polish and selling:** the Home dashboard, phone scanning, listings, profit roll-ups and CSV export.
@@ -51,7 +53,7 @@ These commands won't work until Phase 1 adds the Dockerfile and `docker-compose.
 
 - [`docs/PLAN.md`](docs/PLAN.md): the data model, workflows and design rules
 - [`docs/mockups.html`](docs/mockups.html): visual mock-ups (open it in a browser)
-- [`docs/DEPLOY.md`](docs/DEPLOY.md): the Ubuntu VPS deployment plan
+- [`docs/DEPLOY.md`](docs/DEPLOY.md): Ubuntu VPS deployment and local development
 - [`docs/SECURITY-DESIGN.md`](docs/SECURITY-DESIGN.md): sign-in, roles and OWASP Top 10 controls
 - [`SECURITY.md`](SECURITY.md): how to report a vulnerability
 
