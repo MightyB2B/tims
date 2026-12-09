@@ -93,6 +93,11 @@ jobs:
           grep -q 'upgrades it and keeps your settings' second.txt
           grep -q 'Kept the existing session secret' second.txt
           grep -q 'TIMS is upgraded' second.txt
+          # Still no Owner, so it shows a fresh setup link (not the first run's, which may have expired).
+          first=$(grep -oE 'https://localhost/welcome#[A-Za-z0-9_-]+' first.txt | tail -n1)
+          second=$(grep -oE 'https://localhost/welcome#[A-Za-z0-9_-]+' second.txt | tail -n1)
+          test -n "$second" && test "$second" != "$first"
+          ! sudo grep -q 'welcome#' /var/log/tims-install.log
           sudo grep '^TIMS_SESSION_SECRET=' /opt/tims/.env | sha256sum -c secret.sha
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/login)" = 200
           test -z "$(sudo find /opt/tims/data -not -user 1000)"
