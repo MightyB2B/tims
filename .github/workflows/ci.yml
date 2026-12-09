@@ -21,7 +21,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci --no-fund
+      - run: npm ci --ignore-scripts --no-fund
       - name: Known vulnerabilities (fails on high or critical)
         run: npm run audit:deps
       - run: npm run lint

@@ -5,8 +5,8 @@
 FROM node:24.23.0-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-# Install exactly what the lockfile says. Only packages listed in "allowScripts" may run install scripts.
-RUN npm ci --no-audit --no-fund
+# Install exactly what the lockfile says, running no install scripts. SQLite, sharp and Argon2 ship prebuilt binaries.
+RUN npm ci --ignore-scripts --no-audit --no-fund
 
 FROM node:24.23.0-bookworm-slim AS build
 WORKDIR /app

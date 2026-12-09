@@ -105,7 +105,7 @@ Read [`PLAN.md`](PLAN.md) first. It has the workflows and the data model, includ
 
 ## Working on it
 
-The setup steps are in [`DEPLOY.md`](DEPLOY.md#developing-locally). In short: install Node.js 24, run `npm ci`, then `npm run dev`. The first start prints a one-time setup link. `npm run seed:demo` adds sample inventory.
+The setup steps are in [`DEPLOY.md`](DEPLOY.md#developing-locally). In short: install Node.js 24, run `npm ci --ignore-scripts`, then `npm run dev`. The first start prints a one-time setup link. `npm run seed:demo` adds sample inventory.
 
 Run these checks before opening a PR:
 

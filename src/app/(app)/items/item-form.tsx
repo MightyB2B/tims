@@ -1,12 +1,48 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { ImagePlus } from "lucide-react";
 import { Alert, Button, ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { STATUS, TEST } from "@/lib/labels";
 import type { ItemFormState } from "./actions";
 
 type Opt = { id: number; label: string };
+
+const PREVIEW_PX = 240;
+
+/**
+ * Local preview of a photo the user picked, before upload. The image is decoded and drawn onto a
+ * canvas, so no URL or other string from the file ever reaches the DOM. Files the browser can't
+ * decode (HEIC on some browsers) leave an empty tile; the server still accepts and converts them.
+ */
+function PhotoPreview({ file }: { file: File }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let cancelled = false;
+    createImageBitmap(file)
+      .then((bmp) => {
+        const ctx = ref.current?.getContext("2d");
+        if (cancelled || !ctx) return bmp.close();
+        // Cover-crop to a square, like object-fit: cover.
+        const side = Math.min(bmp.width, bmp.height);
+        ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, PREVIEW_PX, PREVIEW_PX);
+        bmp.close();
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [file]);
+  return (
+    <canvas
+      ref={ref}
+      width={PREVIEW_PX}
+      height={PREVIEW_PX}
+      aria-hidden
+      className="aspect-square w-full rounded-lg bg-line/40"
+    />
+  );
+}
 
 export function ItemForm({
   action,
@@ -29,7 +65,7 @@ export function ItemForm({
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const v = { ...initial, ...(state?.fields ?? {}) };
-  const [previews, setPreviews] = useState<string[]>([]);
+  const [previews, setPreviews] = useState<File[]>([]);
 
   return (
     <form action={formAction} className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -138,20 +174,15 @@ export function ItemForm({
               multiple
               className="sr-only"
               onChange={(e) => {
-                previews.forEach((u) => URL.revokeObjectURL(u));
-                // Local previews only: image files, shown through browser-made blob: URLs (never strings from the file).
                 const images = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
-                setPreviews(images.slice(0, 12).map((f) => URL.createObjectURL(f)));
+                setPreviews(images.slice(0, 12));
               }}
             />
             {previews.length ? (
               <div className="grid grid-cols-4 gap-2">
-                {previews.map((u) =>
-                  u.startsWith("blob:") ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img key={u} src={u} alt="" className="aspect-square rounded-lg object-cover" />
-                  ) : null,
-                )}
+                {previews.map((f, i) => (
+                  <PhotoPreview key={`${i}-${f.name}-${f.lastModified}`} file={f} />
+                ))}
               </div>
             ) : null}
           </div>

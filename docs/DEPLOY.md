@@ -78,7 +78,7 @@ Internet ──443──▶ Caddy (automatic HTTPS) ──▶ tims (Next.js, por
 You need Node.js 24.
 
 ```bash
-npm ci
+npm ci --ignore-scripts
 npm run dev
 ```
 
