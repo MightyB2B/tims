@@ -29,9 +29,8 @@ export function nextLocationCode() {
   return `L-${String(nextNumber("location")).padStart(4, "0")}`;
 }
 
-export const TAG_RE = /^[A-Z0-9]{1,12}-\d{1,9}$/;
-export const LOC_RE = /^L-\d{1,9}$/;
-export const PO_RE = /^PO-\d{1,9}$/;
+import { LOC_RE, TAG_RE } from "@/lib/short-link";
+export { LOC_RE, PO_RE, TAG_RE } from "@/lib/short-link";
 
 /* ───────── reads ───────── */
 
