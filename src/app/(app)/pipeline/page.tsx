@@ -56,7 +56,7 @@ export default async function PipelinePage() {
           { key: "in_transit", label: "In transit", cards: transit },
           { key: "ready", label: "To receive", cards: ready },
         ].map((lane) => (
-          <section key={lane.key} aria-label={lane.label} className="flex min-w-[240px] flex-1 basis-0 flex-col rounded-2xl border border-t-[3px] border-line bg-panel/60">
+          <section key={lane.key} aria-label={lane.label} className="flex min-w-[220px] flex-1 basis-0 flex-col rounded-2xl border border-t-[3px] border-line bg-panel/60">
             <header className="px-3 pb-2 pt-3">
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="text-[14px] font-semibold">

@@ -118,7 +118,7 @@ function ItemLaneColumn({ lane, max, canEdit, perLane, onMove }: { lane: Lane; m
     <section
       ref={setNodeRef}
       aria-label={label}
-      className={cx("flex min-w-[240px] flex-1 basis-0 flex-col rounded-2xl border border-t-[3px] bg-panel/60 transition", LANE_EDGE[lane.status], isOver ? "border-acc bg-accbg/40" : "border-line")}
+      className={cx("flex min-w-[220px] flex-1 basis-0 flex-col rounded-2xl border border-t-[3px] bg-panel/60 transition", LANE_EDGE[lane.status], isOver ? "border-acc bg-accbg/40" : "border-line")}
     >
       <header className="px-3 pb-2 pt-3">
         <div className="flex items-baseline justify-between gap-2">
