@@ -1,0 +1,39 @@
+services:
+  tims:
+    build: .
+    image: tims:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      TIMS_DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    # Hardening: read-only filesystem except /data and scratch space, no Linux capabilities, no privilege escalation.
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    expose: ["3000"] # reachable only by Caddy, never directly from the internet
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      tims:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:

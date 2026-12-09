@@ -1,0 +1,20 @@
+# Caddy gets and renews the Let's Encrypt certificate for TIMS_DOMAIN by itself.
+{$TIMS_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+		-Via
+	}
+
+	# Photo uploads are capped at 15 MB each in the app; this stops anything larger at the door.
+	request_body {
+		max_size 64MB
+	}
+
+	reverse_proxy tims:3000 {
+		# Overwrite whatever the client sent, so TIMS sees the real address for rate limits and the audit log.
+		header_up X-Real-IP {remote_host}
+	}
+}

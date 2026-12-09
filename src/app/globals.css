@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+/* TIMS design tokens: white / near-black, one typeface, colour only for status. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --ink: #121413;
+  --mute: #5f6863;
+  --line: #e5e8e6;
+  --panel: #f5f7f6;
+  --win: #ffffff;
+  --acc: #15803d;
+  --accbg: #e8f5ec;
+  --amb: #b45309;
+  --ambbg: #fdf3e3;
+  --red: #b91c1c;
+  --redbg: #fbeaea;
+  --blu: #1d4ed8;
+  --blubg: #e9effd;
+  --studio: radial-gradient(120% 90% at 50% 30%, #ffffff 0%, #eef1f0 70%);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0e0d;
+    --ink: #e7ebe8;
+    --mute: #95a099;
+    --line: #232826;
+    --panel: #141816;
+    --win: #101311;
+    --acc: #4ade80;
+    --accbg: #12291b;
+    --amb: #fbbf24;
+    --ambbg: #2a2110;
+    --red: #f87171;
+    --redbg: #2c1414;
+    --blu: #93c5fd;
+    --blubg: #121c30;
+    --studio: radial-gradient(120% 90% at 50% 30%, #22282a 0%, #141817 70%);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-ink: var(--ink);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-panel: var(--panel);
+  --color-win: var(--win);
+  --color-acc: var(--acc);
+  --color-accbg: var(--accbg);
+  --color-amb: var(--amb);
+  --color-ambbg: var(--ambbg);
+  --color-red: var(--red);
+  --color-redbg: var(--redbg);
+  --color-blu: var(--blu);
+  --color-blubg: var(--blubg);
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  min-width: 0;
+}
+.studio {
+  background: var(--studio);
+}
+.art-shadow {
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.12));
+}
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+input,
+select,
+textarea {
+  font-size: 16px; /* no zoom on iPhone */
+}
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

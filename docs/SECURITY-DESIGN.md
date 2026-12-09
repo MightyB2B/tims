@@ -5,7 +5,7 @@ TIMS runs on the public internet, so it is **closed by default**:
 - There is no public sign-up.
 - Each person gets only the access their role needs.
 
-This document describes how sign-in works, and how TIMS handles each risk in the [OWASP Top 10:2025](https://owasp.org/Top10/2025/).
+This document describes how sign-in works, and how TIMS handles each risk in the [OWASP Top 10:2025](https://owasp.org/Top10/2025/). Everything here is built as of Phase 1 unless it's marked with a later phase.
 
 ## Accounts and roles
 
@@ -26,7 +26,7 @@ This document describes how sign-in works, and how TIMS handles each risk in the
 TIMS follows NIST SP 800-63B-4:
 - **Length:** at least 15 characters when the password is the only factor, or 8 once two-step sign-in is on. The maximum is 128.
 - **No extra rules:** no required character types and no forced expiry. Paste and password managers are allowed.
-- **Blocklist:** passwords are checked against a bundled list of common and breached passwords. The check runs offline, so no password data leaves the server.
+- **Blocklist:** passwords are checked offline against a bundled list of the most common passwords. Variants built from them also fail: a common word padded with digits, a keyboard run or a repeated chunk. No password data leaves the server. A full breached-password list can be dropped in later.
 - **Storage:** passwords are hashed with Argon2id.
 
 ## Two-step sign-in and passkeys
@@ -38,21 +38,22 @@ TIMS follows NIST SP 800-63B-4:
 ## The login screen
 
 - **One error message for every failure:** "Username or password is incorrect". It never reveals whether a username exists, and responses take the same time either way.
-- **Rate limits per IP address and per account.** Repeated failures add increasing delays instead of a hard lockout, so an attacker can't lock a real user out.
-- **Alerts.** The Owner is alerted to bursts of failed sign-ins.
+- **Rate limits per IP address and per account.** Each IP gets 5 sign-in tries a minute. After 5 failures on an account, each further try waits longer: 30 seconds, then 1, 2, 4 minutes, up to 15. There's no hard lockout, so an attacker can't lock a real user out.
+- **Alerts.** Failed sign-ins in the last 24 hours show at the top of the Owner's Home page, with a link to the audit log.
+- **Cross-site requests blocked.** Any state-changing request whose `Origin` isn't TIMS's own, or that the browser marks `Sec-Fetch-Site: cross-site`, gets a 403. This prevents CSRF and login-CSRF. Server actions also check `Origin` against `Host`.
 
 ## Sessions
 
-- **Storage:** sessions live on the server. The browser only holds a `__Host-` cookie marked HttpOnly, Secure and SameSite=Lax.
-- **Rotation:** the session ID changes at every sign-in and every role change.
+- **Storage:** sessions live on the server. The browser only holds an opaque `__Secure-tims.session_token` cookie marked HttpOnly, Secure and SameSite=Lax.
+- **Rotation:** every sign-in creates a new session. A role change, a disabled account or a password reset ends all of that user's sessions, and changing your own password ends your other sessions.
 - **Expiry:** sessions end after 24 hours without activity, and after 30 days at most.
 - **Devices:** each user sees their signed-in devices and can sign out everywhere.
-- **Re-authentication:** changing passwords, users or two-step settings, or exporting data, asks for the password again.
+- **Re-authentication:** changing your password or two-step settings, making new backup codes and, later, exporting data all ask for your password again.
 
 ## Recovery
 
 - **Reset links.** The Owner can issue one-time password reset links, so no email server is needed.
-- **Owner locked out.** A command run on the server resets the Owner. It requires SSH access to the VPS.
+- **Anyone locked out, including the Owner.** `docker compose exec tims node scripts/reset-link.mjs <username>` prints a one-time reset link, valid for 1 hour. Add `--reset-two-step` if the phone and backup codes are lost too. It needs shell access to the server and is written to the audit log.
 
 ## OWASP Top 10:2025 mapping
 
@@ -60,14 +61,14 @@ TIMS follows NIST SP 800-63B-4:
 |---|---|
 | **A01 Broken Access Control** | <ul><li>Deny by default.</li><li>Every page, API route and server action checks the session and role on the server.</li><li>Viewers cannot change anything.</li><li>The server never fetches URLs that users enter. Listing links are stored but never visited, which also prevents SSRF.</li></ul> |
 | **A02 Security Misconfiguration** | <ul><li>No default accounts.</li><li>Strict headers: CSP with nonces, HSTS, `frame-ancestors 'none'`, `nosniff`, Referrer-Policy, and a Permissions-Policy that allows the camera on TIMS's own pages only.</li><li>Production errors show no stack traces.</li><li>The container runs as a non-root user, with a read-only filesystem except for `/data`.</li><li>Only ports 22, 80 and 443 are open.</li></ul> |
-| **A03 Software Supply Chain Failures** | <ul><li>Few dependencies, a committed lockfile, and installs with `npm ci`.</li><li>Dependabot, CodeQL, secret scanning and push protection on the repo.</li><li>Base images pinned by digest.</li><li>CI fails on known high-severity vulnerabilities.</li></ul> |
-| **A04 Cryptographic Failures** | <ul><li>HTTPS only, with HSTS.</li><li>Argon2id for passwords.</li><li>TOTP secrets encrypted at rest with `TIMS_ENCRYPTION_KEY`.</li><li>Off-server backups encrypted with restic.</li></ul> |
+| **A03 Software Supply Chain Failures** | <ul><li>Few dependencies, a committed lockfile, and installs with `npm ci`.</li><li>Dependabot, CodeQL, secret scanning and push protection on the repo.</li><li>Base images pinned to exact versions, kept current by Dependabot.</li><li>Install scripts allowed only for the packages listed in `allowScripts`.</li><li>CI fails on known high-severity vulnerabilities.</li></ul> |
+| **A04 Cryptographic Failures** | <ul><li>HTTPS only, with HSTS.</li><li>Argon2id for passwords.</li><li>TOTP secrets encrypted at rest with a key derived from `TIMS_SESSION_SECRET`.</li><li>Reset, invite and setup tokens are 256-bit random values. Only their SHA-256 is stored, and they travel in the URL fragment, so they never reach server logs.</li><li>Off-server backups encrypted with restic.</li></ul> |
 | **A05 Injection** | <ul><li>Database access only through Drizzle's parameterised queries.</li><li>Every server input validated with Zod.</li><li>React escaping, with no raw HTML.</li><li>Uploads are capped in size and type-checked from their actual bytes. They're re-encoded with sharp, which strips EXIF data and GPS location, and stored under random names.</li></ul> |
 | **A06 Insecure Design** | <ul><li>Invite-only accounts and least-privilege roles.</li><li>Re-authentication for sensitive actions.</li><li>Rate limits on sign-ins and uploads.</li><li>This threat model is reviewed every phase.</li></ul> |
 | **A07 Authentication Failures** | The password, two-step sign-in, login screen and session rules above. |
-| **A08 Software or Data Integrity Failures** | <ul><li>Images built in CI from tagged commits.</li><li>Fonts and scripts self-hosted, with no third-party CDNs at runtime.</li><li>Database migrations reviewed before release.</li><li>Backup restores tested.</li></ul> |
-| **A09 Security Logging and Alerting Failures** | <ul><li>An audit log of sign-ins, failed sign-ins, user and role changes, exports and deletions, visible to the Owner.</li><li>Logs never contain passwords, codes or session IDs.</li><li>Alerts on bursts of failed sign-ins.</li></ul> |
-| **A10 Mishandling of Exceptional Conditions** | <ul><li>Fail closed: if a permission check errors, access is denied.</li><li>Multi-step jobs such as receiving and part-out run in a single database transaction, so a failure never leaves half-finished data.</li><li>Timeouts on carrier API calls.</li><li>One generic error page.</li></ul> |
+| **A08 Software or Data Integrity Failures** | <ul><li>CI builds the production image on every change.</li><li>Fonts and scripts self-hosted, with no third-party CDNs at runtime.</li><li>Database migrations reviewed before release.</li><li>Backup restores tested.</li></ul> |
+| **A09 Security Logging and Alerting Failures** | <ul><li>An audit log of sign-ins, failed sign-ins, user and role changes, exports and deletions, visible to the Owner.</li><li>Logs never contain passwords, codes or session IDs.</li><li>Failed sign-ins surfaced on the Owner's Home page.</li></ul> |
+| **A10 Mishandling of Exceptional Conditions** | <ul><li>Fail closed: if a permission check errors, access is denied.</li><li>Multi-step jobs run in a single database transaction, so a failure never leaves half-finished data. Today that's creating an item with its tag; receiving and part-out will work the same way.</li><li>Timeouts on carrier API calls (Phase 2).</li><li>One generic error page.</li></ul> |
 
 ## Libraries
 

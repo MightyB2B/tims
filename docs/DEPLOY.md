@@ -1,7 +1,5 @@
 # Deploying TIMS on an Ubuntu VPS
 
-> **Planned.** The Dockerfile and `docker-compose.yml` are added in Phase 1. This guide describes the setup they are built for.
-
 ## Shape
 
 ```
@@ -13,6 +11,7 @@ Internet ──443──▶ Caddy (automatic HTTPS) ──▶ tims (Next.js, por
 ```
 
 - Everything runs in two containers, `caddy` and `tims`.
+- The `tims` container runs as a non-root user (uid 1000) with a read-only filesystem, no Linux capabilities and no privilege escalation. Only Caddy can reach it.
 - Everything you'd need to back up is in `./data`.
 - A small VPS is enough: 1 vCPU, 1 GB RAM and Ubuntu 24.04 LTS.
 
@@ -30,30 +29,67 @@ Internet ──443──▶ Caddy (automatic HTTPS) ──▶ tims (Next.js, por
 4. **Clone the repo and add your settings:**
    ```bash
    git clone https://github.com/MightyB2B/tims.git && cd tims
-   cp .env.example .env && nano .env
+   cp .env.example .env
    ```
-5. **Start it:**
+   Set `TIMS_DOMAIN`, then generate the session secret:
    ```bash
-   docker compose up -d
+   sed -i "s/^TIMS_SESSION_SECRET=.*/TIMS_SESSION_SECRET=$(openssl rand -hex 32)/" .env
    ```
-   Caddy gets a Let's Encrypt certificate the first time someone visits the domain.
-   Then create the Owner account:
+5. **Create the data folder** and give it to the app's user:
    ```bash
-   docker compose logs tims | grep setup
+   mkdir -p data && sudo chown 1000:1000 data && chmod 700 data
    ```
-   Open the one-time setup link it prints, create the Owner, and turn on two-step sign-in.
-6. **Update it later:**
+6. **Start it:**
+   ```bash
+   docker compose up -d --build
+   ```
+   Caddy gets a Let's Encrypt certificate the first time someone visits the domain. Database migrations run automatically on every start.
+7. **Create the Owner account.** Print the one-time setup link:
+   ```bash
+   docker compose logs tims | grep -A2 setup
+   ```
+   Open the link, create the Owner, and turn on two-step sign-in, which is required for the Owner. The link works once and expires after 24 hours. If it expires, run `docker compose restart tims` to print a new one.
+8. **Update it later:**
    ```bash
    git pull && docker compose up -d --build
    ```
 
 ## Security
 
-- Every page requires a login. There is no default account. The Owner is created through the one-time setup link. See [`SECURITY-DESIGN.md`](SECURITY-DESIGN.md).
-- Secrets (the session secret, encryption key and carrier API keys) only go in `.env`. That file is in `.gitignore` and must never be committed.
+- Every page requires a login. There is no default account. See [`SECURITY-DESIGN.md`](SECURITY-DESIGN.md).
+- Secrets (the session secret and carrier API keys) only go in `.env`. That file is in `.gitignore` and must never be committed.
 - Disable SSH password login and use SSH keys only.
+- **If someone is locked out** (including the Owner): make a one-time reset link from the server. This needs SSH access, so nobody can do it over the web:
+  ```bash
+  docker compose exec tims node scripts/reset-link.mjs <username>
+  ```
+  If they also lost their phone and their backup codes, add `--reset-two-step` to remove their authenticator too. Every use is written to the audit log.
 
 ## Backups
 
-- Run a nightly cron job that takes a consistent snapshot of the database with `sqlite3 data/tims.db ".backup data/backup.db"`.
+- Run a nightly cron job that takes a consistent snapshot of the database:
+  ```bash
+  sqlite3 data/tims.db ".backup data/backup.db"
+  ```
 - Then copy `data/` off the server with `restic` or `rclone`. Any S3-compatible storage works, or your home machine.
+
+## Developing locally
+
+You need Node.js 24.
+
+```bash
+npm ci
+npm run dev
+```
+
+The first start prints a setup link in the terminal. To fill the database with sample inventory:
+
+```bash
+npm run seed:demo
+```
+
+Checks that CI also runs:
+
+```bash
+npm run lint && npm run typecheck && npm test && npm run build
+```
