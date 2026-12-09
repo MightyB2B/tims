@@ -56,12 +56,16 @@ export default async function PipelinePage() {
           { key: "in_transit", label: "In transit", cards: transit },
           { key: "ready", label: "To receive", cards: ready },
         ].map((lane) => (
-          <section key={lane.key} aria-label={lane.label} className="flex w-[260px] flex-none flex-col rounded-2xl border border-line bg-panel/60">
-            <header className="flex items-baseline justify-between gap-2 px-3 pb-2 pt-3">
-              <h2 className="text-[14px] font-semibold">
-                {lane.label} <span className="font-normal text-mute">{lane.cards.length}</span>
-              </h2>
-              <span className="text-[12px] tabular-nums text-mute">{money(lane.cards.reduce((s, c) => s + c.totalCents, 0))}</span>
+          <section key={lane.key} aria-label={lane.label} className="flex min-w-[240px] flex-1 basis-0 flex-col rounded-2xl border border-t-[3px] border-line bg-panel/60">
+            <header className="px-3 pb-2 pt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-[14px] font-semibold">
+                  {lane.label} <span className="font-normal text-mute">{lane.cards.length}</span>
+                </h2>
+                <span className="text-[12px] tabular-nums text-mute">{money(lane.cards.reduce((s, c) => s + c.totalCents, 0))}</span>
+              </div>
+              {/* Same height as the value bar on item lanes, so every lane's cards start at the same line. */}
+              <div className="mt-1.5 h-1" aria-hidden />
             </header>
             <div className="grid content-start gap-2 px-2 pb-2">
               {lane.cards.length ? lane.cards.map((c) => <PurchaseCard key={c.po.id} c={c} compact />) : <p className="px-1 py-6 text-center text-[13px] text-mute">Nothing here</p>}
