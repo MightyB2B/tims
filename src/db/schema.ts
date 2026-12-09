@@ -221,6 +221,14 @@ export const item = sqliteTable(
     quantity: integer("quantity").notNull().default(1),
     costCents: integer("cost_cents").notNull().default(0),
     coverPhotoId: text("cover_photo_id"),
+    /** Selling: the listing link is stored and shown, never fetched by the server. */
+    listingUrl: text("listing_url"),
+    askingCents: integer("asking_cents"),
+    soldCents: integer("sold_cents"),
+    saleFeesCents: integer("sale_fees_cents"),
+    postageCents: integer("postage_cents"),
+    soldOn: text("sold_on"), // a MARKETPLACES value
+    soldAt: ts("sold_at"),
     /** The purchase order line this item was received from, if any. */
     purchaseLineId: integer("purchase_line_id").references((): AnySQLiteColumn => purchaseLine.id, { onDelete: "set null" }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -234,6 +242,7 @@ export const item = sqliteTable(
     index("item_status_idx").on(t.status),
     index("item_purchase_line_idx").on(t.purchaseLineId),
     index("item_model_idx").on(t.modelId),
+    index("item_sold_at_idx").on(t.soldAt),
   ],
 );
 

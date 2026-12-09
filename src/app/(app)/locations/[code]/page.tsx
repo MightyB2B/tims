@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { QrCode, Trash2 } from "lucide-react";
+import { QrCode, ScanLine, Trash2 } from "lucide-react";
 import { ItemCard, ItemGrid } from "@/components/item-card";
 import { Shelf } from "@/components/shelf";
 import { Alert, ButtonLink, Card, PageHead } from "@/components/ui";
@@ -48,9 +48,16 @@ export default async function LocationPage({ params, searchParams }: PageProps<"
         title={loc.name}
         sub={`${LOCATION_KIND_LABEL[loc.kind]} · ${loc.code} · ${here.length} item${here.length === 1 ? "" : "s"} here · ${money(value)} at cost`}
         actions={
-          <ButtonLink href={`/labels/print?locations=${loc.code}`} variant="secondary">
-            <QrCode className="size-4" aria-hidden /> Print label
-          </ButtonLink>
+          <>
+            {canEdit ? (
+              <ButtonLink href={`/scan?into=${loc.code}`}>
+                <ScanLine className="size-4" aria-hidden /> Scan items in
+              </ButtonLink>
+            ) : null}
+            <ButtonLink href={`/labels/print?locations=${loc.code}`} variant="secondary">
+              <QrCode className="size-4" aria-hidden /> Print label
+            </ButtonLink>
+          </>
         }
       />
       {sp.deleteError ? (

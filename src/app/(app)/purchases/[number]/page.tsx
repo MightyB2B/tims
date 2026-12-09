@@ -9,6 +9,7 @@ import { CARRIER_LABEL, carrierTrackingUrl, type Carrier } from "@/lib/carriers/
 import { dateTime, MARKETPLACE, money, PART_COLORS, PO_STATUS, shortDate, SHIP_STATUS } from "@/lib/labels";
 import { unitLandedCosts } from "@/lib/landed-cost";
 import { getPurchase, parseEvents } from "@/lib/purchasing";
+import { purchaseRollup } from "@/lib/sales";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 import { TAG_RE } from "@/lib/inventory";
@@ -26,6 +27,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
   const p = await getPurchase(number);
   if (!p) notFound();
   const { po, lines, shipments, items } = p;
+  const roll = items.length ? await purchaseRollup(po.id) : null;
 
   const goods = lines.reduce((s, l) => s + l.line.unitPriceCents * l.line.qty, 0);
   const total = goods + po.shippingCents + po.feesCents + po.taxCents;
@@ -239,6 +241,40 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
               <p className="text-[14px] text-mute">No prices yet.</p>
             )}
           </Card>
+
+          {roll && (roll.sold || roll.writtenOffCents) ? (
+            <Card title="How it's selling" aside={`${roll.sold} of ${roll.items} sold`}>
+              <div className="grid gap-2 text-[14px]">
+                <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-panel" role="img" aria-label={`${money(roll.netCents)} back from sales, ${money(roll.inStockCents)} still in stock, ${money(roll.writtenOffCents)} written off`}>
+                  {[
+                    { v: roll.netCents, c: "bg-acc" },
+                    { v: roll.inStockCents, c: "bg-mute/40" },
+                    { v: roll.writtenOffCents, c: "bg-red/60" },
+                  ]
+                    .filter((x) => x.v > 0)
+                    .map((x, i) => (
+                      <i key={i} className={`block ${x.c}`} style={{ flexGrow: x.v }} />
+                    ))}
+                </div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[13px] text-mute">
+                  <dt>Sold for</dt>
+                  <dd className="text-right tabular-nums">{money(roll.revenueCents)}</dd>
+                  <dt>After fees and postage</dt>
+                  <dd className="text-right tabular-nums">{money(roll.netCents)}</dd>
+                  <dt>Still in stock, at cost</dt>
+                  <dd className="text-right tabular-nums">{money(roll.inStockCents)}</dd>
+                  {roll.writtenOffCents ? (
+                    <>
+                      <dt>Written off</dt>
+                      <dd className="text-right tabular-nums">{money(roll.writtenOffCents)}</dd>
+                    </>
+                  ) : null}
+                  <dt className="font-medium text-ink">{roll.profitCents < 0 ? "Loss" : "Profit"} so far</dt>
+                  <dd className={`text-right font-semibold tabular-nums ${roll.profitCents < 0 ? "text-red" : "text-acc"}`}>{money(Math.abs(roll.profitCents))}</dd>
+                </dl>
+              </div>
+            </Card>
+          ) : null}
 
           <Card title="Details">
             <dl className="grid gap-2 text-[14px]">

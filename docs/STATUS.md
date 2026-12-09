@@ -10,8 +10,8 @@
 | Planning | Plan, mock-ups, security design, deploy guide | **Done**, on `main` |
 | 1 | Sign-in and users, Items with photos and pulled parts, locations, labels, Docker deployment | **Done**, on `main` ([PR #1](https://github.com/MightyB2B/tims/pull/1), CI fixes in [PR #8](https://github.com/MightyB2B/tims/pull/8)) |
 | 2 | Purchase orders, pipeline board, free USPS/UPS/FedEx tracking, receiving, landed cost | **Done**, on `main` ([PR #9](https://github.com/MightyB2B/tims/pull/9), UI fixes in #10 to #13) |
-| 3 | Test checklists, testing queue, phone test runs, part-out wizard | **Built** on branch `phase-3`, in review |
-| 4 | Dashboard polish, phone scanning, selling, profit roll-ups, CSV export | **Next** |
+| 3 | Test checklists, testing queue, phone test runs, part-out wizard | **Done**, on `main` ([PR #14](https://github.com/MightyB2B/tims/pull/14)) |
+| 4 | Dashboard polish, phone scanning, selling, profit roll-ups, CSV export | **Built** on branch `phase-4`, in review |
 
 ## What Phase 1 delivers
 
@@ -110,6 +110,42 @@
 - Audit log entries for checklist and Model changes and for part-outs. Deleting a checklist or Model is Owner-only.
 - `npm run seed:demo` adds two checklists and two Models.
 
+## What Phase 4 delivers
+
+**Selling** (on every item page)
+- A Selling card: the listing link (http or https only, stored and shown but never fetched) and an asking price. Saving can mark the item Listed.
+- Mark sold: price, fees, postage, marketplace and date. The Sold card then shows where the money went as a bar (cost, fees, postage, profit) with the figures beside it.
+- A sale can be undone; the item goes back to Listed (or In stock if it was never listed).
+
+**Profit roll-ups**
+- On a parted-out item: what its parts have sold for, profit so far, and the cost still in stock.
+- On a purchase order: the same across everything that came on the order and everything later pulled from it.
+- A part-out moves cost into the parts, so each cent of cost is counted once: sold items count their sale less their cost, scrapped items and any cost a part-out didn't hand on are written off, and everything else is still in stock.
+
+**Phone scanning** (`/scan`, Owner and Editor)
+- Scan a shelf or bin label, then the items going onto it; each one is moved as it's scanned and the move goes on its timeline. A list shows what moved this session.
+- Scanning an item with no shelf picked just looks it up. Sold, scrapped and parted-out items aren't moved.
+- Uses the camera where the browser can read QR codes (Chrome and Edge on Android). Everywhere else, type the code or use a USB or Bluetooth scanner, which types into the box.
+- Each location page has a "Scan items in" button. Only the code is read from a scanned link; its host is ignored.
+
+**Home dashboard**
+- A pipeline strip with the count in each stage, this month's sales with a profit ring, money tied up in stock (and how much of it is listed), listed items, and recent sales with their profit.
+
+**CSV export**
+- Items, sales and purchases, from buttons on the Items and Purchases pages. Owner and Editor only, and each export is written to the audit log.
+- Cells starting with `=`, `+`, `-` or `@` are prefixed with an apostrophe, so a spreadsheet won't run them as formulas.
+
+## How Phase 4 was tested
+
+- 52 unit tests, all passing. The 6 new ones cover profit, the roll-up (including a part-out where every cent of cost is accounted for), walking a family of items, reading scans, and CSV quoting and formula defusing.
+- Lint, type check and the production build are clean.
+- Tested in the browser on the dev database:
+  - listing a pulled part: a `javascript:` link was refused and the form kept what was typed; a real link and $30 asking price saved and marked it Listed
+  - selling it for $28 with $3.64 fees and $5 postage: profit $3.61 on the item, the parent, Home and the sales CSV; then undoing the sale
+  - scanning at phone size: a shelf label link, then an item (moved, on its timeline), the same item again, a sold item (not moved) and nonsense (refused)
+  - the three exports: right headers and file names, 401 without a session, 404 for an unknown kind
+- **Not tested:** the camera itself. The browser used for testing can't read QR codes from a camera; check it on an Android phone.
+
 ## How Phase 3 was tested
 
 - 46 unit tests, all passing. The 8 new ones cover the result rule, the checklist choice, reading stored checklists, runs and part lists defensively, and the part-out split (including 300 random cases that always add up).
@@ -145,6 +181,8 @@
 
 ## Open items
 
+- **Camera scanning on iPhone:** Safari can't read QR codes in the page yet, so iPhones use the code box (or the Camera app, which opens the label's page). A small QR-reading library would fix this.
+- **Setting Sold from the status menu** records no price, so that item counts as still in stock in profit roll-ups. Use "Mark sold" instead.
 - **Password blocklist:** a short built-in list. A full breached-password list can be added later.
 - **Failed sign-in alerts:** shown in the app and the audit log only. No push or email alerts yet.
 - **Carrier APIs:** check each one with real keys. USPS Tracking 3.0 retires on 31 July 2027; move to Tracking v3r2 before then.
@@ -153,24 +191,13 @@
   - Dependabot alerts
   - Secret scanning and push protection
 
-## Phase 4 brief
+## Next
 
-Read [`PLAN.md`](PLAN.md) first, especially the Store and Sell workflows and the design rules.
-
-**Phone scanning**
-- Scan a location's QR label, then scan items to move them into it. Use the phone camera in the browser; no app.
-
-**Selling**
-- On an item: listing link, asking price, sale price, fees and postage. Statuses Listed and Sold already exist.
-- Profit per item (sale price less fees, postage and cost basis), rolled up to the parent it was pulled from and to the purchase order it came on.
-
-**Home dashboard**
-- Pipeline counts, the bench queue, money tied up in stock, and profit this month, drawn as shapes (bars, rings) with the figure beside them.
-
-**CSV export**
-- Items, purchases and sales. Owner and Editor only, written to the audit log (`export` is already an audit action).
-
-**Same rules as before:** role checks on the server, Zod on every input, important actions in the audit log.
+All four planned phases are built. Candidates for what comes next, in no order:
+- camera scanning on iPhone (see Open items)
+- a full breached-password list and push or email alerts for failed sign-ins
+- checking the carrier APIs with real keys, and moving to USPS Tracking v3r2 before 31 July 2027
+- reports over time: profit by month, by category and by marketplace
 
 ## Working on it
 

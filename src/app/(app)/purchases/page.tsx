@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import { Art } from "@/components/art";
 import { PurchaseCard } from "@/components/purchase-card";
-import { ButtonLink, cx, Empty, PageHead } from "@/components/ui";
+import { ButtonLink, cx, DownloadLink, Empty, PageHead } from "@/components/ui";
 import { money } from "@/lib/labels";
 import { listPurchases, type PoStatus } from "@/lib/purchasing";
 import { hasRole } from "@/lib/roles";
@@ -33,9 +33,14 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
         sub={`${cards.length} ${cards.length === 1 ? "order" : "orders"} · ${money(spent)}`}
         actions={
           hasRole(user.role, "editor") ? (
+            <>
+              <DownloadLink href="/api/export/purchases">
+                <Download className="size-4" aria-hidden /> Export CSV
+              </DownloadLink>
             <ButtonLink href="/purchases/new">
               <Plus className="size-4" aria-hidden /> New purchase
             </ButtonLink>
+            </>
           ) : null
         }
       />

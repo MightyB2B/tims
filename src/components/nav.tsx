@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, ClipboardCheck, Home, Kanban, Library, LayoutGrid, LogOut, QrCode, ScrollText, Search, Shield, ShoppingCart, Users } from "lucide-react";
+import { Boxes, ClipboardCheck, Home, Kanban, Library, LayoutGrid, LogOut, QrCode, ScanLine, ScrollText, Search, Shield, ShoppingCart, Users } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/actions";
 import { cx } from "@/components/ui";
 
@@ -24,7 +24,9 @@ const OWNER = [
 export function Nav({ user }: { user: { username: string; role: string } }) {
   const pathname = usePathname();
   const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
-  const links = [...MAIN, ...(user.role === "owner" ? OWNER : [])];
+  // Scanning moves items, so Viewers don't get it.
+  const main = user.role === "viewer" ? MAIN : [MAIN[0], { href: "/scan", label: "Scan", icon: ScanLine }, ...MAIN.slice(1)];
+  const links = [...main, ...(user.role === "owner" ? OWNER : [])];
 
   return (
     <>
