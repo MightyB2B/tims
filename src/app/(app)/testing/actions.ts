@@ -123,14 +123,14 @@ const Answer = z.object({
 export async function answerStepAction(runId: number, input: { index: number; result: "pass" | "fail" | "skip" | null; note: string }) {
   await assertUser("editor");
   const a = Answer.safeParse(input);
-  if (!a.success) return { error: "That answer couldn't be saved." };
+  if (!a.success || !Number.isSafeInteger(runId) || runId < 1) return { error: "That answer couldn't be saved." };
   return sqlite.transaction(() => {
     const run = db.select().from(testRun).where(eq(testRun.id, runId)).get();
     if (!run || run.finishedAt) return { error: "This test was already finished." };
     const steps = parseRunSteps(run.steps);
     if (a.data.index >= steps.length) return { error: "That step doesn't exist." };
-    steps[a.data.index] = { ...steps[a.data.index], result: a.data.result, ...(a.data.note ? { note: a.data.note } : { note: undefined }) };
-    db.update(testRun).set({ steps: JSON.stringify(steps) }).where(eq(testRun.id, runId)).run();
+    const next = steps.map((s, i) => (i === a.data.index ? { ...s, result: a.data.result, note: a.data.note || undefined } : s));
+    db.update(testRun).set({ steps: JSON.stringify(next) }).where(eq(testRun.id, runId)).run();
     return { ok: true as const };
   })();
 }
