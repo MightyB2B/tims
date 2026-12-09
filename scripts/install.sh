@@ -29,12 +29,13 @@ umask 027
 
 # Bash reads a script as it runs it. An upgrade updates this very file (scripts/install.sh in the
 # install folder) with git, so run from a private copy instead of the file being replaced.
-if [[ -z ${TIMS_INSTALLER_COPY:-} ]]; then
+# When it's piped in (curl … | sudo bash) there's no file to replace, so this is skipped.
+if [[ -z ${TIMS_INSTALLER_COPY:-} && -f $0 ]]; then
   copy=$(mktemp /tmp/tims-install.XXXXXX)
   cat -- "$0" >"$copy"
   TIMS_INSTALLER_COPY="$copy" exec bash "$copy" "$@"
 fi
-trap 'rm -f -- "$TIMS_INSTALLER_COPY"' EXIT
+trap 'if [[ -n ${TIMS_INSTALLER_COPY:-} ]]; then rm -f -- "$TIMS_INSTALLER_COPY"; fi' EXIT
 
 # ───────────────────────────── settings ─────────────────────────────
 REPO="https://github.com/MightyB2B/tims.git"
@@ -70,7 +71,11 @@ die() {
 }
 trap 'die "Stopped at line $LINENO: $BASH_COMMAND"' ERR
 
-usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() {
+  if [[ -f $0 ]]; then sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; else
+    printf 'TIMS installer. Download it and run: sudo bash install.sh --help\n'
+  fi
+}
 
 # Asks a yes/no question. $2 is the default (y or n). With --yes, takes the default.
 confirm() {
@@ -423,23 +428,51 @@ else
 fi
 docker image prune -f >/dev/null 2>&1 || true
 
-# ───────────────────────────── done ─────────────────────────────
-link=$(docker compose logs --no-log-prefix tims 2>/dev/null | grep -oE 'https?://[^ ]+/welcome#[A-Za-z0-9_-]+' | tail -n1 || true)
+# ───────────────────────────── setup link ─────────────────────────────
 # Read as the app's user, for the same reason as the backup job.
-users=$(setpriv --reuid=$APP_UID --regid=$APP_UID --clear-groups sqlite3 -readonly "$DIR/data/tims.db" 'SELECT count(*) FROM "user";' 2>/dev/null || echo "?")
+users=$(setpriv --reuid=$APP_UID --regid=$APP_UID --clear-groups sqlite3 -readonly "$DIR/data/tims.db" 'SELECT count(*) FROM "user";' 2>/dev/null || true)
+[[ $users =~ ^[0-9]+$ ]] || users="?"
+link=""
+if [[ $users == 0 || $users == "?" ]]; then
+  # With no accounts, TIMS prints a setup link each time it starts, and only the newest works.
+  # Restart it and take the link it prints now: one already in the logs may have expired (24 h)
+  # or been lost when the container was recreated.
+  step "Owner setup link"
+  since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  docker compose restart tims >>"$LOG" 2>&1 || true
+  printf '    Waiting for a fresh link'
+  for _ in $(seq 1 40); do
+    link=$(docker compose logs --no-log-prefix --since "$since" tims 2>/dev/null | grep -oE 'https?://[^[:space:]]+/welcome#[A-Za-z0-9_-]+' | tail -n1 || true)
+    [[ -n $link ]] && break
+    printf '.'
+    sleep 3
+  done
+  printf '\n'
+  if [[ -n $link ]]; then
+    ok "Got a new one-time link (shown at the end)"
+  elif [[ $users == "?" ]]; then
+    ok "No new link: an Owner account probably exists already"
+  else
+    warn "TIMS didn't print a setup link. See: cd $DIR && docker compose logs tims"
+  fi
+fi
+
+# ───────────────────────────── done ─────────────────────────────
 
 if ((UPGRADE)); then done_word=upgraded; else done_word=installed; fi
 {
   printf '\n%s%sTIMS is %s.%s\n\n' "$B" "$G" "$done_word" "$N"
   printf '  Address     https://%s\n' "$DOMAIN"
   printf '  Installed   %s  (settings in .env, data in data/)\n' "$DIR"
-  if [[ $users == 0 && -n $link ]]; then
+  if [[ -n $link ]]; then
     printf '\n  %sCreate the Owner account with this one-time link (valid 24 hours):%s\n\n' "$B" "$N"
     printf '    %s\n\n' "$link"
     printf '  It is kept out of the install log. Anyone who opens it first becomes the Owner, so use it now.\n'
-    printf '  If it expires: cd %s && docker compose restart tims && docker compose logs tims\n' "$DIR"
+    printf '  Lost it, or it expired? Run this installer again for a new one.\n'
   elif [[ $users == 0 ]]; then
-    printf '\n  No accounts yet. Get the setup link with: cd %s && docker compose logs tims\n' "$DIR"
+    printf '\n  %sNo accounts yet, and TIMS printed no setup link.%s See: cd %s && docker compose logs tims\n' "$Y" "$N" "$DIR"
+  else
+    printf '\n  Sign in with your existing account. Locked out? See "Locked out" below.\n'
   fi
   printf '\n  Useful commands (run in %s):\n' "$DIR"
   printf '    Upgrade        sudo bash scripts/install.sh\n'
