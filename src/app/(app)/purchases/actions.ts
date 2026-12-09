@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { isSafeHttpUrl } from "@/lib/links";
 import { db, sqlite } from "@/db";
 import { category, item, location, MARKETPLACES, purchaseLine, purchaseOrder, shipment } from "@/db/schema";
 import { audit } from "@/lib/audit";
@@ -38,15 +39,7 @@ const Header = z.object({
     .string()
     .max(1000, "That listing link is too long.")
     .transform((s) => s.trim())
-    .refine((s) => {
-      if (!s) return true;
-      try {
-        const u = new URL(s);
-        return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password;
-      } catch {
-        return false;
-      }
-    }, "The listing link should start with https://")
+    .refine((s) => !s || isSafeHttpUrl(s), "The listing link should start with https://")
     .transform((s) => s || null),
   orderedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the order date."),
   notes: opt(4000),

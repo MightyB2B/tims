@@ -4,7 +4,7 @@
 
 It does the same job as InvenTree, but it's built around one idea: **every physical thing is one Item.** A console, the motherboard you pull out of it and the chip you pull off that board are all Items. Each has its own tag, photo, location and history, and each is linked to the Item it came from.
 
-> **Status: Phase 3 built.** On top of Phases 1 and 2 (sign-in, Items with photos and pulled parts, locations, labels, purchase orders, tracking, receiving and the pipeline board), it adds Models, test checklists, the testing queue, phone test runs and the part-out wizard. Selling, phone scanning and CSV export come next.
+> **Status: Phase 4 built, completing the plan.** Sign-in, Items with photos and pulled parts, locations, labels, purchase orders, tracking, receiving, the pipeline board, Models, test checklists, phone test runs and the part-out wizard, plus selling with profit roll-ups, phone scanning, the Home dashboard and CSV export.
 
 ## What it does
 
@@ -47,7 +47,7 @@ docker compose logs tims | grep -A2 setup   # one-time link to create the Owner
 1. **Items, locations, labels** (done): the app shell, sign-in with two-step and passkeys, users and roles, photos, Item pages with the parts grid, drawn shelves, search, QR labels and Docker deployment.
 2. **Purchases and receiving** (done): purchase orders, the pipeline board, USPS/UPS/FedEx tracking and landed cost.
 3. **Testing and part-out** (done): test templates, the testing queue, phone test runs and the part-out wizard.
-4. **Polish and selling:** the Home dashboard, phone scanning, listings, profit roll-ups and CSV export.
+4. **Polish and selling** (done): the Home dashboard, phone scanning, listings, profit roll-ups and CSV export.
 
 ## Docs
 

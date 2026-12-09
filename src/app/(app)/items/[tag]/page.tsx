@@ -13,6 +13,10 @@ import { Gallery } from "./gallery";
 import { purchaseOfLine } from "@/lib/purchasing";
 import { getModel, itemRuns, modelLabel, openRun } from "@/lib/test-data";
 import { runCounts } from "@/lib/testing";
+import { familyRollup } from "@/lib/sales";
+import { itemProfit } from "@/lib/selling";
+import { undoSaleAction } from "./sell-actions";
+import { SellForms } from "./selling";
 
 export async function generateMetadata({ params }: PageProps<"/items/[tag]">) {
   const { tag } = await params;
@@ -44,6 +48,10 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
   const lastCounts = lastRun ? runCounts(lastRun.steps) : null;
   const partedOut = typeof sp.partedOut === "string" ? sp.partedOut.split(",").filter(Boolean).slice(0, 200) : [];
   const canPartOut = !["parted_out", "sold", "scrapped"].includes(it.status);
+  const family = children.length ? familyRollup(it.id) : null;
+  const profit = itemProfit(it);
+  const canSell = !["parted_out", "scrapped", "ordered", "in_transit"].includes(it.status);
+  const today = new Date().toISOString().slice(0, 10);
   const locPath = locationPath(locs, it.locationId);
   const st = STATUS[it.status];
   const tr = TEST[it.testResult];
@@ -212,6 +220,63 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
               <p className="text-[14px] text-mute">{it.testResult === "untested" ? "Not tested yet." : `Marked ${tr?.label.toLowerCase()} without a checklist.`}</p>
             )}
           </Card>
+          {it.status === "sold" && it.soldCents !== null ? (
+            <Card title="Sold" aside={it.soldAt ? shortDate(it.soldAt) : undefined}>
+              <div className="grid gap-2 text-[14px]">
+                <p>
+                  <b className="font-semibold">{money(it.soldCents)}</b>
+                  {it.soldOn ? <span className="text-mute"> on {MARKETPLACE[it.soldOn] ?? it.soldOn}</span> : null}
+                </p>
+                {/* Where the sale price went: cost, fees, postage, and what's left over. */}
+                <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-panel" role="img" aria-label={`Cost ${money(it.costCents)}, fees ${money(it.saleFeesCents ?? 0)}, postage ${money(it.postageCents ?? 0)}, ${profit !== null && profit < 0 ? "loss" : "profit"} ${money(Math.abs(profit ?? 0))}`}>
+                  {[
+                    { v: it.costCents, c: "bg-mute/60" },
+                    { v: it.saleFeesCents ?? 0, c: "bg-mute/35" },
+                    { v: it.postageCents ?? 0, c: "bg-mute/20" },
+                    { v: Math.max(0, profit ?? 0), c: "bg-acc" },
+                  ]
+                    .filter((x) => x.v > 0)
+                    .map((x, i) => (
+                      <i key={i} className={`block ${x.c}`} style={{ flexGrow: x.v }} />
+                    ))}
+                </div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[13px] text-mute">
+                  <dt>Cost</dt>
+                  <dd className="text-right tabular-nums">{money(it.costCents)}</dd>
+                  <dt>Fees and postage</dt>
+                  <dd className="text-right tabular-nums">{money((it.saleFeesCents ?? 0) + (it.postageCents ?? 0))}</dd>
+                  <dt className="font-medium text-ink">{profit !== null && profit < 0 ? "Loss" : "Profit"}</dt>
+                  <dd className={`text-right font-semibold tabular-nums ${profit !== null && profit < 0 ? "text-red" : "text-acc"}`}>{money(Math.abs(profit ?? 0))}</dd>
+                </dl>
+                {canEdit ? (
+                  <form action={undoSaleAction.bind(null, it.tag)}>
+                    <details>
+                      <summary className="cursor-pointer text-[13px] text-mute">Undo this sale</summary>
+                      <button className="mt-2 min-h-11 rounded-lg border border-line px-3 text-[14px] font-medium hover:bg-panel">Undo sale</button>
+                    </details>
+                  </form>
+                ) : null}
+              </div>
+            </Card>
+          ) : canSell && (canEdit || it.listingUrl) ? (
+            <Card title="Selling" aside={it.askingCents !== null ? `asking ${money(it.askingCents)}` : undefined}>
+              {it.listingUrl ? (
+                <p className="mb-3 text-[14px]">
+                  <a href={it.listingUrl} target="_blank" rel="noopener noreferrer nofollow" className="font-medium hover:underline">
+                    {(() => {
+                      try {
+                        return new URL(it.listingUrl).hostname;
+                      } catch {
+                        return "Listing";
+                      }
+                    })()}
+                  </a>
+                  {it.askingCents !== null && it.costCents ? <span className="text-mute"> · {money(it.askingCents - it.costCents)} over cost if it sells at asking</span> : null}
+                </p>
+              ) : null}
+              {canEdit ? <SellForms tag={it.tag} listingUrl={it.listingUrl} askingCents={it.askingCents} status={it.status} today={today} /> : null}
+            </Card>
+          ) : null}
           {linkedModel ? (
             <Card>
               <div className="flex items-center gap-3 text-[14px] leading-snug">
@@ -254,6 +319,17 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
         title={children.length ? `Parts pulled · ${children.length}` : "Parts pulled"}
         aside={children.length ? `${money(childTotal)} of ${money(it.costCents)} allocated` : undefined}
       >
+        {family && (family.sold || family.writtenOffCents) ? (
+          <p className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[13.5px] text-mute">
+            <span>
+              {family.sold} part{family.sold === 1 ? "" : "s"} sold for <b className="font-medium text-ink">{money(family.revenueCents)}</b>
+            </span>
+            <span>
+              {family.profitCents < 0 ? "Loss" : "Profit"} so far <b className={`font-semibold ${family.profitCents < 0 ? "text-red" : "text-acc"}`}>{money(Math.abs(family.profitCents))}</b>
+            </span>
+            <span>{money(family.inStockCents)} still in stock</span>
+          </p>
+        ) : null}
         {children.length ? (
           <>
             <div className="mb-3 flex h-3 gap-0.5 overflow-hidden rounded-full bg-panel">

@@ -18,6 +18,11 @@ export function Button({ variant = "primary", className, ...p }: ComponentProps<
   return <button {...p} className={cx(BTN_BASE, BTN[variant], className)} />;
 }
 
+/** A file download styled as a button. A plain link, so it's never prefetched (each export is audited). */
+export function DownloadLink({ variant = "secondary", className, ...p }: ComponentProps<"a"> & { variant?: BtnVariant }) {
+  return <a download {...p} className={cx(BTN_BASE, BTN[variant], className)} />;
+}
+
 export function ButtonLink({ variant = "primary", className, ...p }: ComponentProps<typeof Link> & { variant?: BtnVariant }) {
   return <Link {...p} className={cx(BTN_BASE, BTN[variant], className)} />;
 }

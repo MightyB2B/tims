@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import { Art } from "@/components/art";
 import { ItemCard, ItemGrid } from "@/components/item-card";
-import { ButtonLink, cx, Empty, PageHead, Pill } from "@/components/ui";
+import { ButtonLink, cx, DownloadLink, Empty, PageHead, Pill } from "@/components/ui";
 import { listCategories, listItems } from "@/lib/inventory";
 import { money, STATUS, TEST } from "@/lib/labels";
 import { hasRole } from "@/lib/roles";
@@ -35,9 +35,17 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
         sub={`${items.length} ${items.length === 1 ? "item" : "items"}${status ? ` · ${STATUS[status].label}` : ""}`}
         actions={
           hasRole(user.role, "editor") ? (
+            <>
+              <DownloadLink href="/api/export/items">
+                <Download className="size-4" aria-hidden /> Export items
+              </DownloadLink>
+              <DownloadLink href="/api/export/sales">
+                <Download className="size-4" aria-hidden /> Export sales
+              </DownloadLink>
             <ButtonLink href="/items/new">
               <Plus className="size-4" aria-hidden /> New item
             </ButtonLink>
+            </>
           ) : null
         }
       />
