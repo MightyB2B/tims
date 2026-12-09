@@ -24,7 +24,9 @@ export function ButtonLink({ variant = "primary", className, ...p }: ComponentPr
 
 export function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid gap-1.5">
+    // content-start: when a neighbour in the row is taller (it has a hint), this field is stretched to
+    // match. Without it the grid shares the extra height between its rows and the box drops lower.
+    <div className="grid content-start gap-1.5">
       <label htmlFor={htmlFor} className="text-[13px] font-medium">
         {label}
       </label>
