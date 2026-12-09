@@ -139,15 +139,19 @@ export function ItemForm({
               className="sr-only"
               onChange={(e) => {
                 previews.forEach((u) => URL.revokeObjectURL(u));
-                setPreviews(Array.from(e.target.files ?? []).slice(0, 12).map((f) => URL.createObjectURL(f)));
+                // Local previews only: image files, shown through browser-made blob: URLs (never strings from the file).
+                const images = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith("image/"));
+                setPreviews(images.slice(0, 12).map((f) => URL.createObjectURL(f)));
               }}
             />
             {previews.length ? (
               <div className="grid grid-cols-4 gap-2">
-                {previews.map((u) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={u} src={u} alt="" className="aspect-square rounded-lg object-cover" />
-                ))}
+                {previews.map((u) =>
+                  u.startsWith("blob:") ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={u} src={u} alt="" className="aspect-square rounded-lg object-cover" />
+                  ) : null,
+                )}
               </div>
             ) : null}
           </div>
