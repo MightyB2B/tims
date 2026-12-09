@@ -181,6 +181,10 @@
 - Production build with the strict nonce-only security policy: no browser errors.
 - Not tested locally: the Docker image build. CI builds it.
 
+## Install modes
+
+`scripts/install.sh` installs with Docker (the default) or, with `--mode native`, straight on the server: Node.js 24 and Caddy from apt, and TIMS under systemd as a dedicated `tims` system user. CI installs and upgrades in both modes on Ubuntu 24.04.
+
 ## Open items
 
 - **Setting Sold from the status menu** records no price, so that item counts as still in stock in profit roll-ups. Use "Mark sold" instead.
