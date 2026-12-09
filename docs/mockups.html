@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIMS Plan</title>
+<meta name="claude:search" content="TIMS, a project plan for a visual, photo-first tech inventory system for second-hand electronics: purchase orders from marketplaces, carrier tracking for USPS, UPS and FedEx, receiving, testing checklists, storage locations and parting out systems into tracked sub-parts. It opens with mock-ups of the item page, a home dashboard, a kanban pipeline board, a drawn storage shelf and phone screens for testing and part-out, then covers design rules, data model, workflows, tech stack and build phases. Similar to an InvenTree alternative or a refurbisher's stock tracker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a plan to build from, calm and exact
+   IDEA the app's own item screen, shown as it will ship, is the plan's argument
+   PICTURE a desktop mock-up of a parted-out Wii with its harvested parts tree, test run and timeline
+   COLOUR white / near-black ground, ink, phosphor green for good, amber for testing, red for fail, blue for transit
+   TYPE Geist for everything, Geist Mono only for asset tags and part numbers
+   LAYOUT modest title, one-sentence conclusion, mock-up full width; sections below in two-column grids that stack under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c0e0d);--ink:light-dark(#121413,#e7ebe8);--mute:light-dark(#5f6863,#95a099);--line:light-dark(#e5e8e6,#232826);--panel:light-dark(#f5f7f6,#141816);--win:light-dark(#ffffff,#101311);--acc:light-dark(#15803d,#4ade80);--accbg:light-dark(#e8f5ec,#12291b);--amb:light-dark(#b45309,#fbbf24);--ambbg:light-dark(#fdf3e3,#2a2110);--red:light-dark(#b91c1c,#f87171);--redbg:light-dark(#fbeaea,#2c1414);--blu:light-dark(#1d4ed8,#93c5fd);--blubg:light-dark(#e9effd,#121c30)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,-apple-system,sans-serif;overflow-x:clip}
+.mono,code{font-family:"Geist Mono",ui-monospace,Menlo,monospace;font-size:.92em}
+code{overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.025em;margin:0 0 14px;text-wrap:balance;font-weight:700}
+h2{font-size:clamp(24px,2.6vw,30px);line-height:1.15;letter-spacing:-.02em;margin:0 0 10px;font-weight:650;text-wrap:balance}
+h3{font-size:17px;margin:0 0 6px;font-weight:600}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:18px;color:var(--mute);max-width:62ch}
+.lede b{color:var(--ink);font-weight:600}
+.small{font-size:13px;color:var(--mute)}
+.toc{display:flex;gap:6px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.toc a{flex:none;color:var(--mute);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:8px}
+.toc a:hover{background:var(--panel);color:var(--ink)}
+@media(max-width:900px){.toc{position:static}}
+/* app mock-up */
+.app{border:1px solid var(--line);border-radius:14px;background:var(--win);overflow:hidden;display:grid;grid-template-columns:200px minmax(0,1fr);box-shadow:0 1px 0 var(--line),0 18px 40px -28px rgba(0,0,0,.35)}
+.side{background:var(--panel);border-right:1px solid var(--line);padding:16px 10px;font-size:14px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:650;padding:4px 8px 14px}
+.dot{width:10px;height:10px;border-radius:3px;background:var(--acc)}
+.nav{display:grid;gap:2px}
+.nav span{display:flex;justify-content:space-between;padding:7px 10px;border-radius:7px;color:var(--mute)}
+.nav span.on{background:var(--win);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.nav i{font-style:normal;font-size:12px}
+.kbd{margin:14px 8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;color:var(--mute);font-size:13px;display:flex;justify-content:space-between;background:var(--win)}
+.main{padding:18px clamp(14px,2.2vw,28px) 24px}
+.crumb{font-size:13px;color:var(--mute);margin-bottom:6px}
+.ihead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:6px}
+.ihead h3{font-size:22px;letter-spacing:-.015em;margin:0}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:550;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ok{color:var(--acc);background:var(--accbg)}.tst{color:var(--amb);background:var(--ambbg)}.bad{color:var(--red);background:var(--redbg)}.tr{color:var(--blu);background:var(--blubg)}.neu{color:var(--mute);background:var(--panel)}
+.meta{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13.5px;color:var(--mute);margin-bottom:16px}
+.meta b{color:var(--ink);font-weight:550}
+.cols{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h4{margin:0 0 10px;font-size:13.5px;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.card h4 span{color:var(--mute);font-weight:450}
+.tree{list-style:none;margin:0;padding:0;font-size:14px}
+.tree ul{list-style:none;margin:0;padding-left:22px}
+.tree li{position:relative}
+.tree ul>li::before{content:"";position:absolute;left:-13px;top:0;height:21px;width:10px;border-left:1px solid var(--line);border-bottom:1px solid var(--line);border-bottom-left-radius:6px}
+.tree ul>li:not(:last-child)::after{content:"";position:absolute;left:-13px;top:20px;bottom:0;border-left:1px solid var(--line)}
+.node{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:7px 8px;border-radius:7px}
+.node:hover{background:var(--panel)}
+.node .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node .nm small{color:var(--mute);margin-left:6px}
+.node .tag{font-family:"Geist Mono",monospace;font-size:12px;color:var(--mute);white-space:nowrap}
+.node .usd{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px;text-align:right;min-width:4.2em}
+.root{font-weight:600}
+.sum{display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:8px;padding:8px 8px 0;font-size:13px;color:var(--mute)}
+.chk{list-style:none;margin:0;padding:0;font-size:14px}
+.chk li{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px dashed var(--line)}
+.chk li:last-child{border:0}
+.chk b{width:16px;flex:none;text-align:center}
+.chk .y{color:var(--acc)}.chk .n{color:var(--red)}.chk .s{color:var(--mute)}
+.chk em{margin-left:auto;font-style:normal;color:var(--mute);font-size:12.5px;white-space:nowrap}
+.tl{list-style:none;margin:0;padding:0;font-size:13.5px}
+.tl li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:4px 0}
+.tl time{color:var(--mute);white-space:nowrap}
+.stackc{display:grid;gap:16px}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr)}.side{display:none}.cols{grid-template-columns:minmax(0,1fr)}}
+/* visual mock-up parts */
+.ph-big{background:var(--panel);border-radius:10px;aspect-ratio:4/3;display:grid;place-items:center;position:relative}
+.ph-big svg{width:78%;height:auto}
+.ph-big .cnt{position:absolute;right:10px;bottom:10px;font-size:12px;background:var(--win);border:1px solid var(--line);border-radius:99px;padding:2px 9px;color:var(--mute)}
+.thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.thumbs div{background:var(--panel);border-radius:7px;aspect-ratio:1;display:grid;place-items:center}
+.thumbs svg{width:70%;height:auto}
+.thumbs div:first-child{box-shadow:0 0 0 2px var(--acc)}
+.steps{display:flex;gap:4px;margin:4px 0 6px}
+.steps i{flex:1;height:6px;border-radius:3px;background:var(--line)}
+.steps i.d{background:var(--mute)}.steps i.c{background:var(--red)}
+.stl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);gap:6px}
+.seg{display:flex;height:10px;border-radius:5px;overflow:hidden;gap:2px;margin:8px 0}
+.seg i{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--c);margin-right:6px}
+.loc{display:flex;align-items:center;gap:12px}
+.loc .bin{width:46px;height:38px;border-radius:7px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.loc .bin svg{width:32px}
+.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.pc{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--win);position:relative}
+.pc .im{background:var(--panel);aspect-ratio:4/3;display:grid;place-items:center;border-top:3px solid var(--c)}
+.pc .im svg{width:62%;height:auto}
+.pc .tx{padding:8px 10px 10px;font-size:13px;line-height:1.35}
+.pc .tx b{display:block;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc .tx span{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;margin-top:2px}
+.pc .badge{position:absolute;top:8px;right:8px;font-size:11.5px;background:var(--win);border-radius:99px;padding:1px 7px;border:1px solid var(--line)}
+.pc.sub{border-style:dashed}
+.vcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;margin-bottom:16px}
+@media(max-width:760px){.vcols{grid-template-columns:minmax(0,1fr)}}
+.board{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.lane{background:var(--panel);border-radius:12px;padding:10px;scroll-snap-align:start}
+.lane h4{margin:2px 4px 10px;font-size:13.5px;display:flex;justify-content:space-between}
+.lane h4 span{color:var(--mute);font-weight:450}
+.kc{background:var(--win);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px;display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;align-items:center;font-size:13px;line-height:1.3}
+.kc .im{background:var(--panel);border-radius:7px;aspect-ratio:1;display:grid;place-items:center}
+.kc .im svg{width:80%}
+.kc b{font-weight:550;display:block}
+.kc small{color:var(--mute);display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mk{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;color:#fff;font-size:10px;font-weight:700}
+.shelf{display:grid;gap:14px}
+.row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-bottom:10px;border-bottom:6px solid var(--line);border-radius:0 0 3px 3px}
+.bx{border:1px solid var(--line);border-radius:9px;padding:8px;background:var(--win);min-height:96px;display:flex;flex-direction:column;gap:6px}
+.bx.on{box-shadow:0 0 0 2px var(--acc)}
+.bx header{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute)}
+.bx header b{color:var(--ink);font-family:"Geist Mono",monospace;font-weight:500}
+.bx .ic{display:flex;flex-wrap:wrap;gap:4px}
+.bx .ic svg{width:30px;height:24px;background:var(--panel);border-radius:5px;padding:2px}
+.bx.empty{background:transparent;border-style:dashed;color:var(--mute);font-size:12.5px;justify-content:center;align-items:center}
+@media(max-width:600px){.row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mtitle{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.mtitle h3{margin:0;font-size:18px}
+.tg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:13px}
+.tg span{padding:5px 11px;color:var(--mute)}
+.tg span.on{background:var(--panel);color:var(--ink)}
+.pr{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px;margin-top:14px}
+.pr div{border-top:2px solid var(--ink);padding-top:10px}
+.pr h3{font-size:16px}
+.pr p{font-size:15px;color:var(--mute);margin:0}
+/* round 3: studio photos, dashboard, phones */
+:root{--studio:radial-gradient(120% 90% at 50% 30%,light-dark(#ffffff,#22282a) 0%,light-dark(#eef1f0,#141817) 70%)}
+.ph-big,.pc .im,.kc .im,.thumbs div,.ac .im,.pimg,.bt div{background:var(--studio)}
+.ph-big svg{filter:drop-shadow(0 10px 14px rgba(0,0,0,.12))}
+.pc{transition:transform .2s ease,box-shadow .2s ease}
+.pc:hover{transform:translateY(-2px);box-shadow:0 10px 24px -16px rgba(0,0,0,.4)}
+@media(prefers-reduced-motion:reduce){.pc{transition:none}.pc:hover{transform:none}}
+.dash{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.dash{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dash>.card:first-child{grid-column:1/-1}}
+@media(max-width:600px){.dash{grid-template-columns:minmax(0,1fr)}}
+.arr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ac{font-size:13px;line-height:1.3}
+.ac .im{border-radius:9px;aspect-ratio:4/3;display:grid;place-items:center;position:relative;margin-bottom:6px}
+.ac .im svg{width:72%}
+.ac .eta{position:absolute;top:6px;left:6px;font-size:11.5px;font-weight:600;color:var(--blu);background:var(--blubg);border-radius:99px;padding:1px 8px}
+.ac b{display:block;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ac small{display:flex;gap:6px;align-items:center;color:var(--mute)}
+.bars{display:grid;gap:12px;margin-top:4px}
+.bars div{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13.5px}
+.bars span{color:var(--mute)}
+.bars i{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--c) var(--w),var(--panel) var(--w))}
+.bars b{font-weight:550;font-variant-numeric:tabular-nums;min-width:3em;text-align:right}
+.ring{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.dn{position:relative;width:118px;height:118px;flex:none}
+.dn svg{width:100%;height:100%;transform:rotate(0deg)}
+.dn div{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.15}
+.dn b{font-size:19px;letter-spacing:-.02em}
+.dn small{color:var(--mute);font-size:12px}
+.bench{margin-top:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px}
+.bench .bt{display:flex}
+.bench .bt div{width:40px;height:40px;border-radius:50%;border:2px solid var(--win);display:grid;place-items:center;margin-left:-8px;box-shadow:0 0 0 1px var(--line)}
+.bench .bt div:first-child{margin-left:0}
+.bench .bt svg{width:30px}
+.bench .go{margin-left:auto;font-weight:550;color:var(--acc)}
+.phs{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(20px,4vw,56px);align-items:center}
+@media(max-width:860px){.phs{grid-template-columns:minmax(0,1fr)}}
+.phones{display:flex;gap:20px;flex-wrap:wrap;justify-content:center}
+.phone{width:250px;border-radius:38px;padding:9px;background:#151718;box-shadow:0 24px 50px -30px rgba(0,0,0,.6),inset 0 0 0 1.5px #3a3e42}
+.scr{border-radius:30px;background:var(--win);height:500px;padding:34px 16px 16px;display:flex;flex-direction:column;gap:8px;position:relative;overflow:hidden}
+.scr::before{content:"";position:absolute;top:10px;left:50%;width:76px;height:20px;border-radius:12px;background:#151718;transform:translateX(-50%)}
+.pt{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute)}
+.pt span:first-child{color:var(--acc);font-weight:550}
+.dots{display:flex;gap:4px}
+.dots i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.dots i.d{background:var(--acc)}.dots i.c{background:var(--amb)}
+.pimg{border-radius:14px;aspect-ratio:1.15;display:grid;place-items:center}
+.pimg svg{width:62%}
+.scr h5{margin:0;font-size:19px;line-height:1.2;letter-spacing:-.015em}
+.hint{font-size:13px;color:var(--mute);margin:0;line-height:1.4}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto}
+.btns span{border-radius:14px;padding:13px 0;text-align:center;font-weight:600;font-size:15px}
+.bp{background:var(--acc);color:light-dark(#fff,#062612)}
+.bf{background:var(--redbg);color:var(--red)}
+.row2{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);padding:2px 4px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pick div{border:1.5px solid var(--line);border-radius:12px;padding:6px 6px 7px;display:grid;justify-items:center;font-size:12px;position:relative;background:var(--studio)}
+.pick svg{width:62%}
+.pick .on{border-color:var(--acc)}
+.pick .on::after{content:"✓";position:absolute;top:5px;right:6px;width:16px;height:16px;border-radius:50%;background:var(--acc);color:light-dark(#fff,#062612);font-size:10px;display:grid;place-items:center;font-weight:700}
+/* sections */
+.sec{border-top:1px solid var(--line)}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px)}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+@media(max-width:700px){.g2{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--panel);border-radius:12px;padding:18px}
+.box ol,.box ul{margin:0;padding-left:20px;font-size:15px}
+.box li{margin:4px 0}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);padding:8px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}
+td:first-child{font-weight:550}
+.scroll{overflow-x:auto}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 8px}
+.flow .pill{font-size:13.5px;padding:6px 12px}
+.flow .ar{color:var(--mute)}
+.ph{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;padding:16px 0;border-bottom:1px solid var(--line)}
+.ph:last-child{border:0}
+.ph .n{font-size:28px;font-weight:700;letter-spacing:-.02em;color:var(--acc);line-height:1}
+.ph p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.q{border-left:3px solid var(--acc);padding:2px 0 2px 14px;margin:14px 0}
+.q h3{margin-bottom:2px}
+.q p{color:var(--mute);margin:0;font-size:15px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute);font-weight:500}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="g-white" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9dddc"/></linearGradient>
+<linearGradient id="g-dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3f45"/><stop offset="1" stop-color="#16181b"/></linearGradient>
+<linearGradient id="g-pcb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a9461"/><stop offset="1" stop-color="#1f5e3a"/></linearGradient>
+<linearGradient id="g-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eef0f0"/><stop offset=".5" stop-color="#c4c9c8"/><stop offset="1" stop-color="#a7adab"/></linearGradient>
+<linearGradient id="g-teal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6cc2b6"/><stop offset="1" stop-color="#2f7f76"/></linearGradient>
+<linearGradient id="g-chip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#363c3a"/><stop offset="1" stop-color="#141716"/></linearGradient>
+<linearGradient id="g-screen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5b8fc0"/><stop offset="1" stop-color="#253f63"/></linearGradient>
+<radialGradient id="g-disc" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#d6dbe0"/><stop offset=".8" stop-color="#c9d6e6"/><stop offset="1" stop-color="#e7d7ea"/></radialGradient>
+<radialGradient id="g-glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></radialGradient>
+<symbol id="s-console" viewBox="0 0 64 48"><ellipse cx="32" cy="44.5" rx="25" ry="2.4" fill="#000" opacity=".16"/><rect x="8" y="8" width="48" height="35" rx="4.5" fill="url(#g-white)" stroke="#b9bfbd" stroke-width=".6"/><path d="M50 8.5h1.5a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H50z" fill="#000" opacity=".07"/><rect x="10" y="9.2" width="44" height="1.4" rx=".7" fill="#fff"/><rect x="14" y="18" width="33" height="4" rx="2" fill="#2d3230"/><rect x="15" y="19.2" width="31" height="1.2" rx=".6" fill="#7dd3fc" opacity=".9"/><ellipse cx="30" cy="20" rx="18" ry="4" fill="url(#g-glow)" opacity=".45"/><rect x="13" y="30" width="12" height="7" rx="1.5" fill="#e4e7e6" stroke="#c4c9c7" stroke-width=".5"/><circle cx="46" cy="33.5" r="2.6" fill="#eceeee" stroke="#b9bfbd" stroke-width=".6"/><circle cx="46" cy="33.5" r=".9" fill="#22c55e"/><circle cx="39" cy="33.5" r="1.6" fill="#dfe2e1" stroke="#b9bfbd" stroke-width=".5"/></symbol>
+<symbol id="s-black" viewBox="0 0 64 48"><ellipse cx="32" cy="42.5" rx="26" ry="2.4" fill="#000" opacity=".2"/><rect x="6" y="13" width="52" height="27" rx="3.5" fill="url(#g-dark)"/><rect x="7" y="13.6" width="50" height="1.2" rx=".6" fill="#6b7178"/><g stroke="#0c0d0f" stroke-width=".7"><path d="M10 31h28M10 33.5h28M10 36h28"/></g><rect x="11" y="21" width="28" height="3" rx="1.5" fill="#0b0c0d"/><rect x="12" y="22" width="26" height=".8" fill="#2c3035"/><circle cx="49" cy="26" r="5" fill="#2a2e33" stroke="#4a5057" stroke-width=".8"/><circle cx="49" cy="26" r="1.7" fill="#22c55e"/><circle cx="49" cy="26" r="3.5" fill="#22c55e" opacity=".18"/></symbol>
+<symbol id="s-board" viewBox="0 0 64 48"><ellipse cx="32" cy="44.5" rx="26" ry="1.8" fill="#000" opacity=".14"/><rect x="5" y="5" width="54" height="38" rx="3" fill="url(#g-pcb)"/><g stroke="#69bb88" stroke-width=".6" fill="none" opacity=".8"><path d="M9 32h13l4-4h8M30 9v7h13M45 20h9M9 14h3v10M48 30v8M36 38h8"/></g><rect x="12" y="12" width="15" height="15" rx="1" fill="url(#g-chip)"/><rect x="13" y="13" width="13" height=".8" fill="#5b625f"/><rect x="15" y="17" width="9" height="1.2" rx=".6" fill="#5b625f"/><rect x="33" y="10" width="17" height="8" rx="1" fill="url(#g-chip)"/><rect x="34" y="11" width="15" height=".7" fill="#5b625f"/><rect x="35" y="23" width="11" height="11" rx="1" fill="url(#g-metal)"/><g><rect x="50" y="23" width="4" height="6" fill="#c4c9c8"/><ellipse cx="52" cy="23" rx="2" ry=".9" fill="#eef0f0"/><rect x="50" y="31" width="4" height="6" fill="#c4c9c8"/><ellipse cx="52" cy="31" rx="2" ry=".9" fill="#eef0f0"/></g><g fill="#e0b23c"><rect x="11" y="39" width="2.6" height="4"/><rect x="15" y="39" width="2.6" height="4"/><rect x="19" y="39" width="2.6" height="4"/><rect x="23" y="39" width="2.6" height="4"/><rect x="27" y="39" width="2.6" height="4"/></g><circle cx="8" cy="8" r="1.3" fill="#c4c9c8"/><circle cx="56" cy="8" r="1.3" fill="#c4c9c8"/></symbol>
+<symbol id="s-drive" viewBox="0 0 64 48"><ellipse cx="32" cy="44.5" rx="25" ry="1.8" fill="#000" opacity=".14"/><rect x="7" y="7" width="50" height="36" rx="3" fill="url(#g-metal)" stroke="#9aa19f" stroke-width=".5"/><rect x="8" y="7.8" width="48" height="1.2" rx=".6" fill="#fff"/><circle cx="29" cy="25" r="13" fill="url(#g-disc)" stroke="#a6aeb3" stroke-width=".5"/><circle cx="29" cy="25" r="9" fill="none" stroke="#fff" stroke-width=".6" opacity=".7"/><circle cx="29" cy="25" r="4" fill="#d9dde0" stroke="#9aa19f" stroke-width=".5"/><circle cx="29" cy="25" r="1.5" fill="#6f7774"/><rect x="45" y="13" width="6" height="24" rx="1" fill="#8e9693"/><rect x="46" y="22" width="4" height="5" rx=".6" fill="#2d3230"/><circle cx="48" cy="24.5" r=".9" fill="#60a5fa"/></symbol>
+<symbol id="s-psu" viewBox="0 0 64 48"><ellipse cx="29" cy="41" rx="22" ry="2" fill="#000" opacity=".18"/><rect x="8" y="13" width="40" height="26" rx="4" fill="url(#g-dark)"/><rect x="9" y="13.6" width="38" height="1.2" rx=".6" fill="#666c72"/><rect x="13" y="21" width="20" height="12" rx="1" fill="#eceeed"/><g fill="#9aa19e"><rect x="15" y="23.5" width="12" height="1"/><rect x="15" y="26" width="16" height="1"/><rect x="15" y="28.5" width="9" height="1"/></g><g fill="#0c0d0f"><rect x="37" y="20" width="7" height="1.4" rx=".7"/><rect x="37" y="23.5" width="7" height="1.4" rx=".7"/><rect x="37" y="27" width="7" height="1.4" rx=".7"/><rect x="37" y="30.5" width="7" height="1.4" rx=".7"/></g><path d="M48 26c7 0 8-12 11-14" stroke="#23262a" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="56" y="7" width="6" height="6" rx="1.2" fill="#30353a" transform="rotate(-25 59 10)"/></symbol>
+<symbol id="s-chip" viewBox="0 0 64 48"><ellipse cx="32" cy="43" rx="18" ry="1.6" fill="#000" opacity=".15"/><g fill="url(#g-metal)"><rect x="11" y="11" width="8" height="2.4" rx=".6"/><rect x="11" y="17" width="8" height="2.4" rx=".6"/><rect x="11" y="23" width="8" height="2.4" rx=".6"/><rect x="11" y="29" width="8" height="2.4" rx=".6"/><rect x="11" y="35" width="8" height="2.4" rx=".6"/><rect x="45" y="11" width="8" height="2.4" rx=".6"/><rect x="45" y="17" width="8" height="2.4" rx=".6"/><rect x="45" y="23" width="8" height="2.4" rx=".6"/><rect x="45" y="29" width="8" height="2.4" rx=".6"/><rect x="45" y="35" width="8" height="2.4" rx=".6"/></g><rect x="17" y="7" width="30" height="34" rx="2" fill="url(#g-chip)"/><rect x="18" y="7.8" width="28" height="1" fill="#59605d"/><circle cx="22" cy="13" r="1.8" fill="#0b0d0c" stroke="#4b524f" stroke-width=".4"/><g fill="#7a827f"><rect x="22" y="22" width="20" height="1.6" rx=".8"/><rect x="22" y="26" width="14" height="1.6" rx=".8"/><rect x="22" y="30" width="17" height="1.6" rx=".8"/></g></symbol>
+<symbol id="s-module" viewBox="0 0 64 48"><ellipse cx="32" cy="41" rx="22" ry="1.6" fill="#000" opacity=".14"/><rect x="10" y="12" width="44" height="26" rx="2" fill="url(#g-pcb)"/><rect x="14" y="16" width="22" height="18" rx="1" fill="url(#g-metal)" stroke="#8f9795" stroke-width=".5"/><g fill="#a7adab"><circle cx="19" cy="21" r=".8"/><circle cx="25" cy="21" r=".8"/><circle cx="31" cy="21" r=".8"/><circle cx="19" cy="29" r=".8"/><circle cx="25" cy="29" r=".8"/><circle cx="31" cy="29" r=".8"/></g><path d="M40 18h10v4h-7v4h7v4h-7" stroke="#e0b23c" stroke-width="1.6" fill="none"/><g fill="#e0b23c"><rect x="13" y="38" width="2" height="3"/><rect x="17" y="38" width="2" height="3"/><rect x="21" y="38" width="2" height="3"/><rect x="25" y="38" width="2" height="3"/></g></symbol>
+<symbol id="s-shell" viewBox="0 0 64 48"><ellipse cx="32" cy="44.5" rx="25" ry="2" fill="#000" opacity=".14"/><rect x="8" y="8" width="48" height="35" rx="4.5" fill="url(#g-white)" stroke="#b9bfbd" stroke-width=".6"/><rect x="12" y="12" width="40" height="27" rx="2.5" fill="#cfd4d2"/><rect x="12" y="12" width="40" height="5" rx="2.5" fill="#000" opacity=".08"/><circle cx="40" cy="26" r="9" fill="#2d3230"/><g fill="#555d5a"><path id="bl" d="M40 26l1-8a8 8 0 0 1 4 2z"/><use href="#bl" transform="rotate(72 40 26)"/><use href="#bl" transform="rotate(144 40 26)"/><use href="#bl" transform="rotate(216 40 26)"/><use href="#bl" transform="rotate(288 40 26)"/></g><circle cx="40" cy="26" r="2.6" fill="#8a918e"/><g fill="#b4bab8"><circle cx="16" cy="16" r="1"/><circle cx="16" cy="35" r="1"/></g></symbol>
+<symbol id="s-hand" viewBox="0 0 64 48"><ellipse cx="32" cy="45.5" rx="14" ry="1.6" fill="#000" opacity=".16"/><rect x="19" y="2" width="26" height="42" rx="3.5" fill="url(#g-teal)"/><rect x="20" y="2.6" width="24" height="1" rx=".5" fill="#a9e0d8"/><rect x="22" y="6" width="20" height="16" rx="2" fill="#26332f"/><rect x="25" y="8.5" width="14" height="11" fill="#9bbd8f"/><path d="M25 8.5h14l-14 9z" fill="#fff" opacity=".18"/><circle cx="23.6" cy="13" r=".7" fill="#ef4444"/><g fill="#1f2a27"><rect x="24" y="29" width="8" height="2.6" rx=".6"/><rect x="26.7" y="26.3" width="2.6" height="8" rx=".6"/></g><circle cx="37" cy="31.5" r="2" fill="#7b1f4a"/><circle cx="40.5" cy="28.5" r="2" fill="#7b1f4a"/><g fill="#1f2a27" opacity=".6"><rect x="28" y="38" width="3.2" height="1" rx=".5" transform="rotate(-25 29 38)"/><rect x="33" y="38" width="3.2" height="1" rx=".5" transform="rotate(-25 34 38)"/></g></symbol>
+<symbol id="s-laptop" viewBox="0 0 64 48"><ellipse cx="32" cy="44" rx="28" ry="1.8" fill="#000" opacity=".18"/><rect x="11" y="5" width="42" height="29" rx="2" fill="url(#g-dark)"/><rect x="14" y="8" width="36" height="23" fill="url(#g-screen)"/><path d="M14 8h20L14 22z" fill="#fff" opacity=".12"/><path d="M5 35h54l-4 7H9z" fill="#2c3035"/><path d="M5 35h54" stroke="#4b5158" stroke-width="1"/><g fill="#15171a"><rect x="13" y="37" width="38" height="1.2" rx=".6"/><rect x="15" y="39.2" width="34" height="1.2" rx=".6"/></g><circle cx="32" cy="38" r=".9" fill="#d9372b"/></symbol>
+</defs></svg>
+<header class="band" style="padding-bottom:20px"><div class="wrap">
+<h1>TIMS: project plan</h1>
+<p class="lede"><b>Every physical thing is one Item with a tag, a place and a history.</b> A console, the board pulled out of it and the chip pulled off that board are all Items, linked parent to child. Buying, receiving, testing, storing and parting out are just steps that move Items along. <b>And you see them, not rows of them:</b> photos on every Item, cards on boards, shelves drawn as they stand.</p>
+</div></header>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="app" aria-label="Mock-up of the item screen">
+ <aside class="side">
+  <div class="brand"><span class="dot"></span>TIMS</div>
+  <div class="nav">
+   <span>Home</span><span>Purchases <i>3</i></span><span>Receiving <i>2</i></span><span>Testing <i>5</i></span><span class="on">Items</span><span>Locations</span><span>Labels</span>
+  </div>
+  <div class="kbd"><span>Search or scan</span><span class="mono">⌘K</span></div>
+ </aside>
+ <div class="main">
+  <div class="crumb">Items / Consoles / <span class="mono">TIMS-00042</span></div>
+  <div class="ihead"><h3>Nintendo Wii · RVL-001</h3><span class="pill neu">Parted out</span><span class="pill bad">Test failed</span></div>
+  <div class="meta"><span>From <b>PO-0031 · eBay</b></span><span>Landed <b>$18.40</b></span><span>Received <b>19 Nov</b></span><span>Shell kept in <b>Garage › Shelf B › Bin 3</b></span></div>
+  <div class="vcols">
+   <div>
+    <div class="ph-big"><svg viewBox="0 0 64 48"><use href="#s-console"/></svg><span class="cnt">4 photos</span></div>
+    <div class="thumbs"><div><svg viewBox="0 0 64 48"><use href="#s-console"/></svg></div><div><svg viewBox="0 0 64 48"><use href="#s-shell"/></svg></div><div><svg viewBox="0 0 64 48"><use href="#s-board"/></svg></div><div><svg viewBox="0 0 64 48"><use href="#s-drive"/></svg></div></div>
+   </div>
+   <div class="stackc">
+    <div class="card">
+     <h4>Journey <span>9 days</span></h4>
+     <div class="steps"><i class="d"></i><i class="d"></i><i class="d"></i><i class="c"></i><i class="d"></i></div>
+     <div class="stl"><span>Ordered</span><span>Received</span><span>Tested</span><span>For parts</span><span>Parted out</span></div>
+    </div>
+    <div class="card">
+     <h4>Test run <span>3 of 5 passed</span></h4>
+     <div class="seg"><i style="flex:3;background:var(--acc)"></i><i style="flex:1;background:var(--red)"></i><i style="flex:1;background:var(--line)"></i></div>
+     <ul class="chk">
+      <li><b class="y">✓</b>Powers on, fan spins</li>
+      <li><b class="n">✕</b>Video out (composite)<em>no signal</em></li>
+      <li><b class="y">✓</b>Disc drive spins and reads</li>
+     </ul>
+    </div>
+    <div class="card loc">
+     <div class="bin"><svg viewBox="0 0 64 48"><use href="#s-shell"/></svg></div>
+     <div style="font-size:14px;line-height:1.35"><b style="font-weight:550">Garage › Shelf B › Bin 3</b><br><span class="small">Shell kept · moved 23 Nov</span></div>
+    </div>
+   </div>
+  </div>
+  <div class="card">
+   <h4>Parted into 6 items <span>$18.40 split by value</span></h4>
+   <div class="seg" style="height:12px"><i style="flex:610;background:#16a34a"></i><i style="flex:200;background:#ef4444"></i><i style="flex:520;background:#0ea5e9"></i><i style="flex:140;background:#8b5cf6"></i><i style="flex:240;background:#f59e0b"></i><i style="flex:130;background:#94a3b8"></i></div>
+   <div class="parts" style="margin-top:12px">
+    <div class="pc" style="--c:#16a34a"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-board"/></svg></div><div class="tx"><b>Motherboard</b><span><i class="mono">TIMS-00043</i>$6.10</span></div><span class="badge">+1 IC</span></div>
+    <div class="pc sub" style="--c:#ef4444"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-chip"/></svg></div><div class="tx"><b>NAND flash IC</b><span><i class="mono">TIMS-00048</i>$2.00</span></div><span class="badge">from board</span></div>
+    <div class="pc" style="--c:#0ea5e9"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-drive"/></svg></div><div class="tx"><b>Disc drive</b><span><i class="mono">TIMS-00044</i>$5.20</span></div><span class="badge ok" style="border:0">Working</span></div>
+    <div class="pc" style="--c:#8b5cf6"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-module"/></svg></div><div class="tx"><b>Bluetooth module</b><span><i class="mono">TIMS-00045</i>$1.40</span></div></div>
+    <div class="pc" style="--c:#f59e0b"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-psu"/></svg></div><div class="tx"><b>Power supply</b><span><i class="mono">TIMS-00046</i>$2.40</span></div></div>
+    <div class="pc" style="--c:#94a3b8"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-shell"/></svg></div><div class="tx"><b>Shell &amp; fan</b><span><i class="mono">TIMS-00047</i>$1.30</span></div></div>
+   </div>
+  </div>
+ </div>
+</div>
+<p class="small" style="margin-top:10px">Sample data. Drawings stand in for your photos; an Item without a photo shows its category's drawing instead.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="mtitle"><h3>Home: the week at a glance</h3><span class="small">December so far</span></div>
+<div class="dash">
+ <div class="card">
+  <h4>Arriving this week <span>3 parcels</span></h4>
+  <div class="arr">
+   <div class="ac"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-laptop"/></svg><span class="eta">Fri</span></div><b>ThinkPad T60</b><small><span class="mk" style="background:#2f6fde">E</span>$48.00</small></div>
+   <div class="ac"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-black"/></svg><span class="eta">Sat</span></div><b>PS2 slim</b><small><span class="mk" style="background:#0f9b8e">V</span>$22.00</small></div>
+   <div class="ac"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-hand"/></svg><span class="eta">Mon</span></div><b>GBC ×3 lot</b><small><span class="mk" style="background:#7c5cd6">W</span>$31.50</small></div>
+  </div>
+ </div>
+ <div class="card">
+  <h4>Spent by marketplace <span>$337.00</span></h4>
+  <div class="bars">
+   <div><span>eBay</span><i style="--w:100%;--c:#2f6fde"></i><b>$142</b></div>
+   <div><span>Vinted</span><i style="--w:67.6%;--c:#0f9b8e"></i><b>$96</b></div>
+   <div><span>Whatnot</span><i style="--w:43%;--c:#7c5cd6"></i><b>$61</b></div>
+   <div><span>Facebook</span><i style="--w:26.8%;--c:#3b5bab"></i><b>$38</b></div>
+  </div>
+ </div>
+ <div class="card">
+  <h4>Stock value <span>at cost</span></h4>
+  <div class="ring">
+   <div class="dn"><svg viewBox="0 0 42 42"><circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--line)" stroke-width="5"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="#16a34a" stroke-width="5" stroke-dasharray="46 54" stroke-dashoffset="25"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="#0ea5e9" stroke-width="5" stroke-dasharray="22 78" stroke-dashoffset="-21"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="#f59e0b" stroke-width="5" stroke-dasharray="18 82" stroke-dashoffset="-43"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="#8b5cf6" stroke-width="5" stroke-dasharray="14 86" stroke-dashoffset="-61"/></svg><div><b>$1,284</b><small>63 items</small></div></div>
+   <div class="legend" style="display:grid;gap:4px"><span style="--c:#16a34a">Consoles $591</span><span style="--c:#0ea5e9">Handhelds $282</span><span style="--c:#f59e0b">Parts $231</span><span style="--c:#8b5cf6">Laptops $180</span></div>
+  </div>
+ </div>
+</div>
+<div class="bench">
+ <span><b>On the bench</b> · 5 waiting to test</span>
+ <div class="bt"><div><svg viewBox="0 0 64 48"><use href="#s-hand"/></svg></div><div><svg viewBox="0 0 64 48"><use href="#s-black"/></svg></div><div><svg viewBox="0 0 64 48"><use href="#s-console"/></svg></div><div><svg viewBox="0 0 64 48"><use href="#s-drive"/></svg></div><div><svg viewBox="0 0 64 48"><use href="#s-laptop"/></svg></div></div>
+ <span class="go">Start testing →</span>
+</div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="mtitle"><h3>Pipeline: everything in motion, as cards</h3><div class="tg"><span class="on">Board</span><span>Gallery</span><span>List</span></div></div>
+<div class="board">
+ <div class="lane"><h4>Ordered <span>2</span></h4>
+  <div class="kc"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-black"/></svg></div><div><b>PS2 slim, untested</b><small><span class="mk" style="background:#0f9b8e">V</span>$22.00</small></div></div>
+  <div class="kc"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-hand"/></svg></div><div><b>Game Boy Color ×3</b><small><span class="mk" style="background:#7c5cd6">W</span>$31.50 lot</small></div></div>
+ </div>
+ <div class="lane"><h4>In transit <span>2</span></h4>
+  <div class="kc"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-laptop"/></svg></div><div><b>ThinkPad T60</b><small><span class="mk" style="background:#2f6fde">E</span>arrives Fri</small></div></div>
+  <div class="kc"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-console"/></svg></div><div><b>Wii RVL-001</b><small><span class="mk" style="background:#2f6fde">E</span>out for delivery</small></div></div>
+ </div>
+ <div class="lane"><h4>Testing <span>2</span></h4>
+  <div class="kc"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-hand"/></svg></div><div><b>Nintendo DS Lite</b><small><span class="mk" style="background:#3b5bab">F</span>step 3 of 7</small></div></div>
+  <div class="kc"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-black"/></svg></div><div><b>GameCube DOL-001</b><small><span class="mk" style="background:#0f9b8e">V</span>waiting</small></div></div>
+ </div>
+ <div class="lane"><h4>In stock <span>2</span></h4>
+  <div class="kc"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-drive"/></svg></div><div><b>Wii disc drive</b><small><span class="pill ok" style="padding:0 7px">Working</span></small></div></div>
+  <div class="kc"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-hand"/></svg></div><div><b>Game Boy Pocket</b><small><span class="pill ok" style="padding:0 7px">Working</span></small></div></div>
+ </div>
+ <div class="lane"><h4>For parts <span>1</span></h4>
+  <div class="kc"><div class="im"><svg viewBox="0 0 64 48"><use href="#s-black"/></svg></div><div><b>Xbox 360, red ring</b><small><span class="pill bad" style="padding:0 7px">Dead</span></small></div></div>
+ </div>
+</div>
+<p class="small" style="margin-top:8px">Drag a card to the next lane to move it on. Letters stand for the marketplace.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="mtitle"><h3>Storage: your shelf, drawn as it stands</h3><span class="small">Garage › Shelf B · 21 items</span></div>
+<div class="shelf">
+ <div class="row">
+  <div class="bx"><header><b>B1</b><span>2</span></header><div class="ic"><svg viewBox="0 0 64 48"><use href="#s-console"/></svg><svg viewBox="0 0 64 48"><use href="#s-black"/></svg></div></div>
+  <div class="bx"><header><b>B2</b><span>3</span></header><div class="ic"><svg viewBox="0 0 64 48"><use href="#s-hand"/></svg><svg viewBox="0 0 64 48"><use href="#s-hand"/></svg><svg viewBox="0 0 64 48"><use href="#s-hand"/></svg></div></div>
+  <div class="bx on"><header><b>B3</b><span>2</span></header><div class="ic"><svg viewBox="0 0 64 48"><use href="#s-shell"/></svg><svg viewBox="0 0 64 48"><use href="#s-psu"/></svg></div></div>
+  <div class="bx empty">B4 · empty</div>
+ </div>
+ <div class="row">
+  <div class="bx"><header><b>B5</b><span>3</span></header><div class="ic"><svg viewBox="0 0 64 48"><use href="#s-board"/></svg><svg viewBox="0 0 64 48"><use href="#s-board"/></svg><svg viewBox="0 0 64 48"><use href="#s-module"/></svg></div></div>
+  <div class="bx"><header><b>B6</b><span>12</span></header><div class="ic"><svg viewBox="0 0 64 48"><use href="#s-chip"/></svg><svg viewBox="0 0 64 48"><use href="#s-chip"/></svg><svg viewBox="0 0 64 48"><use href="#s-chip"/></svg><span class="small">+9</span></div></div>
+  <div class="bx"><header><b>B7</b><span>2</span></header><div class="ic"><svg viewBox="0 0 64 48"><use href="#s-drive"/></svg><svg viewBox="0 0 64 48"><use href="#s-drive"/></svg></div></div>
+  <div class="bx"><header><b>B8</b><span>1</span></header><div class="ic"><svg viewBox="0 0 64 48"><use href="#s-laptop"/></svg></div></div>
+ </div>
+</div>
+<p class="small" style="margin-top:8px">Scan a bin's label and its box lights up here; tap a box to see what's inside.</p>
+</div></section>
+
+
+<section class="band" style="padding-top:0"><div class="wrap phs">
+<div>
+<h3 style="font-size:18px">At the bench: one question, three big buttons</h3>
+<p class="small" style="font-size:15px">Testing and parting out are built for your phone. Each test step fills the screen with the photo, the question and buttons you can hit with a thumb. Parting out is a grid of drawn parts: tap what you pulled, then add ICs by part number.</p>
+<p class="small" style="font-size:15px">Photos taken here attach straight to the Item, the test step or the new part.</p>
+</div>
+<div class="phones">
+ <div class="phone"><div class="scr">
+  <div class="pt"><span>‹ Testing</span><span class="mono">TIMS-00051</span></div>
+  <div class="dots"><i class="d"></i><i class="d"></i><i class="c"></i><i></i><i></i><i></i><i></i></div>
+  <div class="pimg"><svg viewBox="0 0 64 48"><use href="#s-hand"/></svg></div>
+  <small class="small">Step 3 of 7 · Nintendo DS Lite</small>
+  <h5>Do both screens light up?</h5>
+  <p class="hint">Look for dead pixels or a dim backlight on the top screen.</p>
+  <div class="btns"><span class="bp">Pass</span><span class="bf">Fail</span></div>
+  <div class="row2"><span>Skip</span><span>＋ Photo</span></div>
+ </div></div>
+ <div class="phone"><div class="scr">
+  <div class="pt"><span>‹ Wii console</span><span class="mono">TIMS-00042</span></div>
+  <h5 style="margin-top:6px">What did you pull?</h5>
+  <div class="pick">
+   <div class="on"><svg viewBox="0 0 64 48"><use href="#s-board"/></svg><span>Motherboard</span></div>
+   <div class="on"><svg viewBox="0 0 64 48"><use href="#s-drive"/></svg><span>Disc drive</span></div>
+   <div class="on"><svg viewBox="0 0 64 48"><use href="#s-psu"/></svg><span>Power supply</span></div>
+   <div class="on"><svg viewBox="0 0 64 48"><use href="#s-module"/></svg><span>BT module</span></div>
+   <div><svg viewBox="0 0 64 48"><use href="#s-module"/></svg><span>Wi-Fi module</span></div>
+   <div class="on"><svg viewBox="0 0 64 48"><use href="#s-shell"/></svg><span>Shell &amp; fan</span></div>
+  </div>
+  <div class="row2" style="justify-content:center"><span>＋ Add IC by part number</span></div>
+  <div class="btns"><span class="bp" style="grid-column:1/-1">Create 5 items</span></div>
+ </div></div>
+</div>
+</div></section>
+
+<nav class="toc" aria-label="Sections"><a href="#look">Visual first</a><a href="#model">The idea</a><a href="#life">Lifecycle</a><a href="#flows">Workflows</a><a href="#data">Data model</a><a href="#screens">Screens</a><a href="#stack">Stack</a><a href="#phases">Phases</a><a href="#decide">Your calls</a></nav>
+
+<section id="look" class="band sec"><div class="wrap">
+<h2>Visual first: the spreadsheet is the fallback, not the home</h2>
+<p>Six rules every screen follows, so the app feels like a photo library for your hardware rather than a ledger.</p>
+<div class="pr">
+<div><h3>A picture on everything</h3><p>Every Item, PO and location leads with a photo. No photo yet? It shows a clean drawing for its category, so nothing is ever a blank row.</p></div>
+<div><h3>Cards by default</h3><p>Every collection has Board, Gallery and List views. Board or Gallery opens first; List is there for bulk edits and exports.</p></div>
+<div><h3>Colour means status</h3><p>Green working, amber testing, red failed, blue on its way. Nothing else is coloured, so status reads at a glance.</p></div>
+<div><h3>Show money as shapes</h3><p>Cost splits, spend by marketplace and value per shelf are bars and rings, with the exact figure beside them.</p></div>
+<div><h3>Places look like places</h3><p>Shelves and bins are drawn as a grid that matches the real unit, with thumbnails of what sits in each box.</p></div>
+<div><h3>Made for the bench</h3><p>Big tap targets, camera-first capture, one question per step in testing. Works with greasy fingers on a phone.</p></div>
+</div>
+</div></section>
+
+<section id="model" class="band sec"><div class="wrap g2">
+<div>
+<h2>Drop InvenTree's two layers for one</h2>
+<p>InvenTree splits a <i>Part</i> (the definition) from a <i>Stock Item</i> (the physical unit), then adds BOMs, builds and variants on top. That fits a factory making many of the same thing. You buy one-off, used units, each with its own condition and story, so the physical unit should be the main record.</p>
+<p>A <b>Model</b> still exists, but it is optional reference: a reusable name, photo, specs, test checklist and part-out template for "Nintendo Wii RVL-001". You never have to create one before receiving something.</p>
+</div>
+<div class="scroll"><table class="stack">
+<thead><tr><th>You want to…</th><th>InvenTree</th><th>Here</th></tr></thead>
+<tbody>
+<tr><td>Log a console you bought</td><td>Create Part, then Stock Item</td><td>Receive it: it becomes an Item</td></tr>
+<tr><td>Pull the drive out</td><td>Build order or manual stock edits</td><td>"Part out", tick the drive</td></tr>
+<tr><td>See where a chip came from</td><td>Not tracked</td><td>Its parent chain, on its page</td></tr>
+<tr><td>Know what you paid for it</td><td>Purchase price per stock item</td><td>Cost basis flows to children</td></tr>
+<tr><td>Find it on the shelf</td><td>Stock location</td><td>Scan the bin's QR label</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section id="life" class="band sec"><div class="wrap">
+<h2>One lifecycle, shown as status pills everywhere</h2>
+<p>Status says where the Item is in its life. The test result is a separate field, so "Stored" and "Untested" can both be true.</p>
+<div class="flow">
+<span class="pill tr">Ordered</span><span class="ar">→</span><span class="pill tr">In transit</span><span class="ar">→</span><span class="pill neu">Received</span><span class="ar">→</span><span class="pill tst">Testing</span><span class="ar">→</span><span class="pill ok">In stock</span><span class="ar">or</span><span class="pill bad">For parts</span><span class="ar">→</span><span class="pill neu">Parted out</span><span class="ar">·</span><span class="pill neu">Sold</span><span class="ar">·</span><span class="pill neu">Scrapped</span>
+</div>
+<p class="small">Test result: Untested, Working, Partial, Dead. Optional cosmetic grade A to D. "Kept" (your own collection) is a flag, not a status.</p>
+</div></section>
+
+<section id="flows" class="band sec"><div class="wrap">
+<h2>Five workflows, each one screen</h2>
+<div class="g3" style="margin-top:16px">
+<div class="box"><h3>Buy · Purchase order</h3><ol><li>Pick marketplace (Vinted, eBay, Facebook, Whatnot, Mercari, local) and seller.</li><li>Paste listing URL and order number; add photos of the listing.</li><li>Add lines: "Wii, untested, no cables". Item, shipping, buyer-protection fee and tax.</li><li>Paste the tracking number: the carrier is detected from its format, and status, ETA and scan history update every few hours, for free.</li><li>Delivered parcels move to Ready to receive on their own.</li></ol></div>
+<div class="box"><h3>Receive</h3><ol><li>Open the PO, tick each line as it arrives.</li><li>Each line creates an Item with a new tag; a lot line can create several.</li><li>Shipping and fees split across lines by price, giving each a landed cost.</li><li>Snap arrival photos, print labels, note anything missing or damaged.</li></ol></div>
+<div class="box"><h3>Test</h3><ol><li>A testing queue lists everything Received.</li><li>Start a run: the checklist comes from the Model or category ("Video out", "Reads discs", "Wi-Fi").</li><li>Pass, fail or skip each step, with notes and photos.</li><li>Finish: set the result; failing items get a one-click "Mark for parts".</li></ol></div>
+<div class="box"><h3>Store</h3><ol><li>Locations nest: Garage › Shelf B › Bin 3.</li><li>Every location and Item has a QR label.</li><li>Scan the bin, then scan Items to move them in. Works from your phone.</li><li>Each location page shows its contents and total cost.</li></ol></div>
+<div class="box"><h3>Part out</h3><ol><li>On any Item, choose "Part out".</li><li>The Model's template suggests parts (board, drive, PSU, modules); add ICs by part number and marking.</li><li>Enter rough value per part; cost basis splits to match.</li><li>Children get tags and inherit source and history. Parent becomes Parted out. Repeat on children for ICs.</li></ol></div>
+<div class="box"><h3>Later: sell</h3><ol><li>Mark Listed with a link and asking price.</li><li>Record sale price, fees and postage.</li><li>Profit per Item, and rolled up per original purchase across every child.</li></ol></div>
+</div>
+</div></section>
+
+<section id="data" class="band sec"><div class="wrap">
+<h2>Data model: eight tables do the work</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Table</th><th>Key fields</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>Item</td><td>tag, name, model_id, parent_id, status, test_result, grade, location_id, cost_basis, serial, quantity, notes</td><td>The centre. <code>parent_id</code> makes the part-out tree; <code>quantity</code> above 1 covers bags of identical pulls or caps.</td></tr>
+<tr><td>Model</td><td>brand, name, model number, category, specs (JSON), test_template_id, part_template</td><td>Optional reference. Part template is a list such as Motherboard, Disc drive, PSU.</td></tr>
+<tr><td>Category</td><td>name, parent_id, default test template</td><td>Consoles › Nintendo; Components › ICs › Flash.</td></tr>
+<tr><td>PurchaseOrder</td><td>number, marketplace, seller, order ref, URL, ordered_at, shipping, fees, tax, tracking, status</td><td>One per checkout or Whatnot show.</td></tr>
+<tr><td>PurchaseLine</td><td>po_id, description, price, qty, received_qty, allocated cost</td><td>Receiving turns lines into Items.</td></tr>
+<tr><td>Shipment</td><td>po_id, carrier, tracking number, status, eta, last_checked, events (JSON)</td><td>One per parcel; a PO can have several. Feeds the ETA chips and the carrier timeline.</td></tr>
+<tr><td>Location</td><td>name, parent_id, code</td><td>Any depth: room, shelf, bin, box.</td></tr>
+<tr><td>TestTemplate / TestRun</td><td>steps; run: item_id, date, step results, result, notes</td><td>Runs are kept, so retests show history.</td></tr>
+<tr><td>Event, Photo</td><td>item_id, type, at, data; photo: owner, file, caption</td><td>Event log drives the timeline and undo. Photos attach to Items, POs, runs.</td></tr>
+</tbody></table></div>
+<p class="small" style="margin-top:10px">Tags are plain sequences (TIMS-00042). Children get their own next number; the tree shows lineage, so the tag never needs to.</p>
+</div></section>
+
+<section id="screens" class="band sec"><div class="wrap g2">
+<div>
+<h2>Screens kept few and fast</h2>
+<p>Search is the front door: ⌘K finds any Item, PO, location or part number by name or picture, and a scanned label opens straight to its page. Collections open as boards or galleries; drag a card to change its status or bin. Every destructive step shows an undo toast instead of a confirm dialog.</p>
+</div>
+<div class="box"><ul>
+<li><b>Home</b>: parcels arriving as photo cards, testing queue, spend by marketplace as a bar, stock value per shelf.</li>
+<li><b>Purchases</b>: list and PO editor.</li>
+<li><b>Receiving</b>: open POs with lines to tick off.</li>
+<li><b>Testing</b>: queue and the full-screen phone run shown above.</li>
+<li><b>Items</b>: gallery grid with filters, and the Item page shown above.</li>
+<li><b>Locations</b>: shelves and bins drawn as a grid, with thumbnails.</li>
+<li><b>Labels</b>: batch-print QR labels (Brother or DYMO sizes).</li>
+<li><b>Settings</b>: marketplaces, categories, Models, templates.</li>
+</ul></div>
+</div></section>
+
+<section id="stack" class="band sec"><div class="wrap g2">
+<div>
+<h2>Stack: one web app, one database file</h2>
+<p>A single-user tool should be simple to run and back up. Everything lives in one SQLite file plus a photos folder; copying both is a full backup.</p>
+<p>It runs on an Ubuntu VPS with Docker Compose: one app container plus Caddy, which fetches HTTPS certificates on its own. That gives your phone the secure address its camera needs for scanning, from the bench or anywhere. Every page sits behind a login, since it is on the public internet. The code is public at github.com/MightyB2B/tims, so a new server is a clone and one command.</p>
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Layer</th><th>Choice</th></tr></thead>
+<tbody>
+<tr><td>App</td><td>Next.js with TypeScript</td></tr>
+<tr><td>UI</td><td>Tailwind and shadcn/ui, Geist font, light and dark</td></tr>
+<tr><td>Boards</td><td>dnd-kit for drag between lanes and bins</td></tr>
+<tr><td>Motion</td><td>Small transitions with Motion, off for reduced-motion</td></tr>
+<tr><td>Database</td><td>SQLite with Drizzle ORM</td></tr>
+<tr><td>Photos</td><td>On disk, thumbnails and blur placeholders with sharp; phone camera upload</td></tr>
+<tr><td>Scanning</td><td>Browser camera QR reader, or a USB scanner as keyboard</td></tr>
+<tr><td>Labels</td><td>QR codes rendered to print-sized PDF</td></tr>
+<tr><td>Tracking</td><td>Free USPS, UPS and FedEx developer APIs, checked every few hours; without keys, a link to the carrier's own tracking page</td></tr>
+<tr><td>Deploy</td><td>Docker Compose and Caddy on Ubuntu 24.04; nightly SQLite backup copied off the server</td></tr>
+<tr><td>Access</td><td>Login required; secrets only in .env</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section id="phases" class="band sec"><div class="wrap g2">
+<div>
+<h2>Build in four phases, usable after the first</h2>
+<p>Each phase ends with something you use daily, so the design gets corrected by real parcels, not guesses.</p>
+</div>
+<div>
+<div class="ph"><span class="n">1</span><div><h3>Items, locations, labels</h3><p>App shell, photo capture, Item pages with the parts grid, gallery view, drawn shelves and bins, search, QR labels, login, Docker deploy to the VPS. You can start logging what's already on the shelves.</p></div></div>
+<div class="ph"><span class="n">2</span><div><h3>Purchases and receiving</h3><p>POs with marketplaces and sellers, the pipeline board, free USPS, UPS and FedEx tracking, receiving into Items, landed cost split.</p></div></div>
+<div class="ph"><span class="n">3</span><div><h3>Testing and part-out</h3><p>Templates, the testing queue, runs with photos, the part-out wizard with cost split.</p></div></div>
+<div class="ph"><span class="n">4</span><div><h3>Polish and selling</h3><p>Home dashboard, phone scanning, listings and profit roll-ups, CSV export.</p></div></div>
+</div>
+</div></section>
+
+<section id="decide" class="band sec"><div class="wrap">
+<h2>Decisions I need from you</h2>
+<div class="g2">
+<div>
+<div class="q"><h3>Domain</h3><p>The address TIMS lives at, such as tims.yourdomain.com, pointed at the VPS.</p></div>
+<div class="q"><h3>VPS provider</h3><p>Any Ubuntu 24.04 box with 1 vCPU and 1 GB RAM is enough.</p></div>
+</div>
+<div>
+<div class="q"><h3>Carrier accounts</h3><p>Tracking needs free developer accounts with USPS, UPS and FedEx. You sign up; I'll show where the keys go.</p></div>
+<div class="q"><h3>Label printer</h3><p>Which one you own sets the label size the print layout targets.</p></div>
+</div>
+</div>
+</div></section>
+</body>
+</html>
