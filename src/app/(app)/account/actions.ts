@@ -13,6 +13,9 @@ import { getPasswordHash, revokeAllSessions, setPassword } from "@/lib/accounts"
 import { checkPasswordPolicy, verifyPassword } from "@/lib/password";
 import { assertUser } from "@/lib/session";
 
+/** The account page is where an Owner turns on two-step sign-in, so its actions work before that. */
+const PENDING_OWNER_OK = { allowPendingTwoStep: true };
+
 export type AcctState = { error?: string; ok?: string; qr?: string; uri?: string; backupCodes?: string[] } | undefined;
 
 async function checkCurrentPassword(userId: string, password: string) {
@@ -23,7 +26,7 @@ async function checkCurrentPassword(userId: string, password: string) {
 const ChangePw = z.object({ current: z.string().min(1).max(256), next: z.string().max(256), confirm: z.string().max(256) });
 
 export async function changePasswordAction(_prev: AcctState, form: FormData): Promise<AcctState> {
-  const user = await assertUser();
+  const user = await assertUser("viewer", PENDING_OWNER_OK);
   const p = ChangePw.safeParse({ current: form.get("current"), next: form.get("next"), confirm: form.get("confirm") });
   if (!p.success) return { error: "Fill in all three fields." };
   if (!(await checkCurrentPassword(user.id, p.data.current))) return { error: "Your current password is incorrect." };
@@ -38,7 +41,7 @@ export async function changePasswordAction(_prev: AcctState, form: FormData): Pr
 
 /** Step 1 of two-step setup: confirm the password, get a QR code and backup codes. Not active until a code is verified. */
 export async function startTwoFactorAction(_prev: AcctState, form: FormData): Promise<AcctState> {
-  const user = await assertUser();
+  const user = await assertUser("viewer", PENDING_OWNER_OK);
   const password = String(form.get("password") ?? "").slice(0, 256);
   if (!(await checkCurrentPassword(user.id, password))) return { error: "Your password is incorrect." };
   try {
@@ -52,7 +55,7 @@ export async function startTwoFactorAction(_prev: AcctState, form: FormData): Pr
 }
 
 export async function confirmTwoFactorAction(_prev: AcctState, form: FormData): Promise<AcctState> {
-  const user = await assertUser();
+  const user = await assertUser("viewer", PENDING_OWNER_OK);
   const code = String(form.get("code") ?? "").replace(/\s/g, "").slice(0, 10);
   try {
     await auth.api.verifyTOTP({ body: { code }, headers: await headers() });
@@ -65,7 +68,7 @@ export async function confirmTwoFactorAction(_prev: AcctState, form: FormData): 
 }
 
 export async function disableTwoFactorAction(_prev: AcctState, form: FormData): Promise<AcctState> {
-  const user = await assertUser();
+  const user = await assertUser("viewer", PENDING_OWNER_OK);
   if (user.role === "owner") return { error: "The Owner must keep two-step sign-in on." };
   const password = String(form.get("password") ?? "").slice(0, 256);
   if (!(await checkCurrentPassword(user.id, password))) return { error: "Your password is incorrect." };
@@ -80,7 +83,7 @@ export async function disableTwoFactorAction(_prev: AcctState, form: FormData): 
 }
 
 export async function newBackupCodesAction(_prev: AcctState, form: FormData): Promise<AcctState> {
-  const user = await assertUser();
+  const user = await assertUser("viewer", PENDING_OWNER_OK);
   const password = String(form.get("password") ?? "").slice(0, 256);
   if (!(await checkCurrentPassword(user.id, password))) return { error: "Your password is incorrect." };
   try {
@@ -93,20 +96,20 @@ export async function newBackupCodesAction(_prev: AcctState, form: FormData): Pr
 }
 
 export async function passkeyAddedAction() {
-  const user = await assertUser();
+  const user = await assertUser("viewer", PENDING_OWNER_OK);
   await audit("passkey.added", { userId: user.id, actor: user.username });
   revalidatePath("/account");
 }
 
 export async function removePasskeyAction(id: string) {
-  const user = await assertUser();
+  const user = await assertUser("viewer", PENDING_OWNER_OK);
   const removed = await db.delete(passkey).where(and(eq(passkey.id, id), eq(passkey.userId, user.id))).returning({ id: passkey.id });
   if (removed.length) await audit("passkey.removed", { userId: user.id, actor: user.username });
   revalidatePath("/account");
 }
 
 export async function revokeSessionAction(id: string) {
-  const user = await assertUser();
+  const user = await assertUser("viewer", PENDING_OWNER_OK);
   if (id === user.sessionId) return;
   const removed = await db.delete(session).where(and(eq(session.id, id), eq(session.userId, user.id))).returning({ id: session.id });
   if (removed.length) await audit("session.revoked", { userId: user.id, actor: user.username });
@@ -114,7 +117,7 @@ export async function revokeSessionAction(id: string) {
 }
 
 export async function revokeOtherSessionsAction() {
-  const user = await assertUser();
+  const user = await assertUser("viewer", PENDING_OWNER_OK);
   await revokeAllSessions(user.id, user.sessionId);
   await audit("user.sessions_revoked", { userId: user.id, actor: user.username, target: user.username });
   revalidatePath("/account");

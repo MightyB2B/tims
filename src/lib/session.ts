@@ -6,7 +6,8 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { session as sessionTable } from "@/db/schema";
 import { auth, SESSION_MAX_SECONDS } from "@/lib/auth";
-import { hasRole, type Role } from "@/lib/roles";
+import { ACCESS_REDIRECT, decideAccess, type AccessOptions } from "@/lib/access";
+import type { Role } from "@/lib/roles";
 
 export type CurrentUser = {
   id: string;
@@ -51,19 +52,22 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   }
 });
 
-/** Require a signed-in user with at least `min` role. Redirects to sign-in otherwise. */
-export async function requireUser(min: Role = "viewer"): Promise<CurrentUser> {
+/**
+ * Require a signed-in user with at least `min` role. Redirects to sign-in otherwise, and sends an
+ * Owner without two-step sign-in to set it up (unless `allowPendingTwoStep`).
+ */
+export async function requireUser(min: Role = "viewer", opts: AccessOptions = {}): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (!hasRole(user.role, min)) redirect("/?denied=1");
-  return user;
+  const decision = decideAccess(user, min, opts);
+  if (decision !== "ok") redirect(ACCESS_REDIRECT[decision]);
+  return user!;
 }
 
 /** For server actions: same check, but throws instead of redirecting a fetch. */
-export async function assertUser(min: Role = "viewer"): Promise<CurrentUser> {
+export async function assertUser(min: Role = "viewer", opts: AccessOptions = {}): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user || !hasRole(user.role, min)) throw new Error("Not allowed");
-  return user;
+  if (decideAccess(user, min, opts) !== "ok") throw new Error("Not allowed");
+  return user!;
 }
 
 /** Sensitive actions need a sign-in in the last 10 minutes. */

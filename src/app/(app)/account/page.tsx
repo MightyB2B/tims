@@ -17,7 +17,8 @@ function device(ua: string | null) {
 }
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
-  const user = await requireUser();
+  // Reachable before two-step sign-in is on: this is where the Owner sets it up (requireUser sends them here).
+  const user = await requireUser("viewer", { allowPendingTwoStep: true });
   const sp = await searchParams;
   const [keys, sessions] = await Promise.all([
     db.select({ id: passkey.id, name: passkey.name, createdAt: passkey.createdAt }).from(passkey).where(eq(passkey.userId, user.id)),
