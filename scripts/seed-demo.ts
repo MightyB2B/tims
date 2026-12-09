@@ -7,6 +7,7 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { eq, sql } from "drizzle-orm";
 import * as s from "../src/db/schema";
+import { allocateExtras } from "../src/lib/landed-cost";
 
 if (process.env.NODE_ENV === "production") {
   console.error("seed-demo is for development only.");
@@ -64,4 +65,43 @@ add({ name: "Game Boy Color", categoryId: cat("Handhelds"), status: "in_stock", 
 add({ name: "ThinkPad T60", brand: "Lenovo", categoryId: cat("Laptops"), status: "in_stock", testResult: "working", costCents: 4800, locationId: office }, "Added to inventory");
 add({ name: "Xbox 360, red ring", brand: "Microsoft", categoryId: cat("Consoles"), status: "for_parts", testResult: "dead", costCents: 1500, locationId: bins[7] }, "Added to inventory");
 
-console.log("Demo inventory added.");
+/* Purchases: one on order, one on its way, one delivered and waiting to be received. */
+type DemoLine = { description: string; category: string; qty: number; unitPriceCents: number };
+function po(
+  v: Omit<typeof s.purchaseOrder.$inferInsert, "number">,
+  lines: DemoLine[],
+  parcels: Omit<typeof s.shipment.$inferInsert, "poId">[] = [],
+) {
+  const number = `PO-${String(next("purchase")).padStart(4, "0")}`;
+  const row = db.insert(s.purchaseOrder).values({ ...v, number }).returning().get();
+  const shares = allocateExtras(lines, (v.shippingCents ?? 0) + (v.feesCents ?? 0) + (v.taxCents ?? 0));
+  lines.forEach((l, i) =>
+    db.insert(s.purchaseLine).values({ poId: row.id, description: l.description, categoryId: cat(l.category), qty: l.qty, unitPriceCents: l.unitPriceCents, allocatedCents: shares[i], sort: i }).run(),
+  );
+  for (const p of parcels) db.insert(s.shipment).values({ ...p, poId: row.id }).run();
+}
+const daysAgo = (d: number) => new Date(Date.now() - d * 86400_000);
+const events = (list: [number, string, string][]) => JSON.stringify(list.map(([h, text, place]) => ({ at: new Date(Date.now() - h * 3600_000).toISOString(), text, place })));
+
+po(
+  { marketplace: "ebay", seller: "retro_finds_88", orderRef: "23-11904-55821", url: "https://www.ebay.com/itm/000000000000", orderedAt: daysAgo(1), shippingCents: 1295, feesCents: 0, taxCents: 486, status: "ordered" },
+  [{ description: "Sega Dreamcast, no power", category: "Consoles", qty: 1, unitPriceCents: 3500 }],
+);
+po(
+  { marketplace: "vinted", seller: "marie.k", orderedAt: daysAgo(4), shippingCents: 599, feesCents: 245, taxCents: 0, status: "in_transit" },
+  [
+    { description: "Game Boy Advance SP", category: "Handhelds", qty: 1, unitPriceCents: 2600 },
+    { description: "GBA cartridges, loose", category: "Other", qty: 4, unitPriceCents: 350 },
+  ],
+  [{ carrier: "usps", trackingNumber: "9400100000000000000000", status: "in_transit", manual: true, statusText: "Arrived at USPS Regional Facility", eta: new Date(Date.now() + 2 * 86400_000), events: events([[6, "Arrived at USPS Regional Facility", "SEATTLE, WA"], [30, "Accepted at USPS Origin Facility", "PORTLAND, OR"]]) }],
+);
+po(
+  { marketplace: "facebook", seller: "Dan (Fremont)", orderedAt: daysAgo(6), shippingCents: 1800, feesCents: 0, taxCents: 0, status: "ready", notes: "Seller says the Xbox powers on but has no video." },
+  [
+    { description: "Xbox One S, no video", category: "Consoles", qty: 1, unitPriceCents: 4000 },
+    { description: "Xbox One controllers", category: "Other", qty: 2, unitPriceCents: 900 },
+  ],
+  [{ carrier: "ups", trackingNumber: "1Z999AA10123456784", status: "delivered", manual: true, deliveredAt: daysAgo(0.2), statusText: "Delivered", events: events([[5, "Delivered", "FREMONT, CA"], [9, "Out For Delivery Today", "FREMONT, CA"]]) }],
+);
+
+console.log("Demo inventory and purchases added.");

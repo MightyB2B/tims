@@ -186,6 +186,8 @@ export const item = sqliteTable(
     quantity: integer("quantity").notNull().default(1),
     costCents: integer("cost_cents").notNull().default(0),
     coverPhotoId: text("cover_photo_id"),
+    /** The purchase order line this item was received from, if any. */
+    purchaseLineId: integer("purchase_line_id").references((): AnySQLiteColumn => purchaseLine.id, { onDelete: "set null" }),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().default(now),
     updatedAt: ts("updated_at").notNull().default(now),
@@ -195,6 +197,7 @@ export const item = sqliteTable(
     index("item_parent_idx").on(t.parentId),
     index("item_location_idx").on(t.locationId),
     index("item_status_idx").on(t.status),
+    index("item_purchase_line_idx").on(t.purchaseLineId),
   ],
 );
 
@@ -232,3 +235,72 @@ export const counter = sqliteTable("counter", {
   name: text("name").primaryKey(),
   value: integer("value").notNull().default(0),
 });
+
+/* ───────────── Purchasing ───────────── */
+
+export const MARKETPLACES = ["ebay", "vinted", "facebook", "whatnot", "mercari", "local", "other"] as const;
+/** ordered → in_transit → ready (delivered) → partial → received. cancelled is set by hand. */
+export const PO_STATUSES = ["ordered", "in_transit", "ready", "partial", "received", "cancelled"] as const;
+export const CARRIERS = ["usps", "ups", "fedex", "other"] as const;
+export const SHIPMENT_STATUSES = ["unknown", "pre_transit", "in_transit", "out_for_delivery", "delivered", "exception"] as const;
+
+export const purchaseOrder = sqliteTable(
+  "purchase_order",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    number: text("number").notNull(), // PO-0007
+    marketplace: text("marketplace", { enum: MARKETPLACES }).notNull().default("ebay"),
+    seller: text("seller"),
+    orderRef: text("order_ref"), // the marketplace's order number
+    url: text("url"), // listing link: stored and shown, never fetched by the server
+    orderedAt: ts("ordered_at").notNull().default(now),
+    shippingCents: integer("shipping_cents").notNull().default(0),
+    feesCents: integer("fees_cents").notNull().default(0), // buyer-protection and other fees
+    taxCents: integer("tax_cents").notNull().default(0),
+    status: text("status", { enum: PO_STATUSES }).notNull().default("ordered"),
+    notes: text("notes"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().default(now),
+    updatedAt: ts("updated_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("po_number_uq").on(t.number), index("po_status_idx").on(t.status)],
+);
+
+export const purchaseLine = sqliteTable(
+  "purchase_line",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    poId: integer("po_id").notNull().references(() => purchaseOrder.id, { onDelete: "cascade" }),
+    description: text("description").notNull(),
+    categoryId: integer("category_id").references(() => category.id, { onDelete: "set null" }),
+    qty: integer("qty").notNull().default(1),
+    unitPriceCents: integer("unit_price_cents").notNull().default(0),
+    receivedQty: integer("received_qty").notNull().default(0),
+    /** This line's share of the order's shipping, fees and tax. */
+    allocatedCents: integer("allocated_cents").notNull().default(0),
+    sort: integer("sort").notNull().default(0),
+  },
+  (t) => [index("line_po_idx").on(t.poId)],
+);
+
+export const shipment = sqliteTable(
+  "shipment",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    poId: integer("po_id").notNull().references(() => purchaseOrder.id, { onDelete: "cascade" }),
+    carrier: text("carrier", { enum: CARRIERS }).notNull().default("other"),
+    trackingNumber: text("tracking_number").notNull(),
+    status: text("status", { enum: SHIPMENT_STATUSES }).notNull().default("unknown"),
+    statusText: text("status_text"),
+    eta: ts("eta"),
+    deliveredAt: ts("delivered_at"),
+    /** JSON array of { at, text, place }, newest first, as last reported by the carrier. */
+    events: text("events"),
+    lastCheckedAt: ts("last_checked_at"),
+    lastError: text("last_error"),
+    /** Set when someone changes the status by hand; the poller then leaves it alone. */
+    manual: bool("manual").notNull().default(false),
+    createdAt: ts("created_at").notNull().default(now),
+  },
+  (t) => [index("shipment_po_idx").on(t.poId), index("shipment_status_idx").on(t.status)],
+);

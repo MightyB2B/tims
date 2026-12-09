@@ -21,12 +21,17 @@ export function nextItemTag() {
   return `${env.tagPrefix}-${String(nextNumber("item")).padStart(5, "0")}`;
 }
 
+export function nextPurchaseNumber() {
+  return `PO-${String(nextNumber("purchase")).padStart(4, "0")}`;
+}
+
 export function nextLocationCode() {
   return `L-${String(nextNumber("location")).padStart(4, "0")}`;
 }
 
 export const TAG_RE = /^[A-Z0-9]{1,12}-\d{1,9}$/;
 export const LOC_RE = /^L-\d{1,9}$/;
+export const PO_RE = /^PO-\d{1,9}$/;
 
 /* ───────── reads ───────── */
 

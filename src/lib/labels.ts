@@ -34,3 +34,32 @@ export function dateTime(d: Date | number | string) {
 
 /** Distinct, mid-tone colours for cost-split bars. */
 export const PART_COLORS = ["#16a34a", "#0ea5e9", "#f59e0b", "#8b5cf6", "#ef4444", "#94a3b8", "#14b8a6", "#e879f9"];
+
+export const MARKETPLACE: Record<string, string> = {
+  ebay: "eBay",
+  vinted: "Vinted",
+  facebook: "Facebook Marketplace",
+  whatnot: "Whatnot",
+  mercari: "Mercari",
+  local: "Local pickup",
+  other: "Other",
+};
+
+/** Purchase order status. Blue while the goods are on their way, amber when they're waiting for you. */
+export const PO_STATUS: Record<string, { label: string; tone: Tone }> = {
+  ordered: { label: "Ordered", tone: "tr" },
+  in_transit: { label: "In transit", tone: "tr" },
+  ready: { label: "Ready to receive", tone: "tst" },
+  partial: { label: "Partly received", tone: "tst" },
+  received: { label: "Received", tone: "ok" },
+  cancelled: { label: "Cancelled", tone: "neu" },
+};
+
+export const SHIP_STATUS: Record<string, { label: string; tone: Tone }> = {
+  unknown: { label: "Not checked", tone: "neu" },
+  pre_transit: { label: "Label created", tone: "tr" },
+  in_transit: { label: "In transit", tone: "tr" },
+  out_for_delivery: { label: "Out for delivery", tone: "tr" },
+  delivered: { label: "Delivered", tone: "ok" },
+  exception: { label: "Problem", tone: "bad" },
+};

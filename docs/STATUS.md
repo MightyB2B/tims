@@ -8,12 +8,10 @@
 | Phase | Scope | Status |
 |---|---|---|
 | Planning | Plan, mock-ups, security design, deploy guide | **Done**, on `main` |
-| 1 | Sign-in and users, Items with photos and pulled parts, locations, labels, Docker deployment | **Built** on branch `phase-1`, [PR #1](https://github.com/MightyB2B/tims/pull/1). Merge once CI is green. |
-| 2 | Purchase orders, pipeline board, free USPS/UPS/FedEx tracking, receiving, landed cost | **Next** |
-| 3 | Test checklists, testing queue, phone test runs, part-out wizard | Not started |
+| 1 | Sign-in and users, Items with photos and pulled parts, locations, labels, Docker deployment | **Done**, on `main` ([PR #1](https://github.com/MightyB2B/tims/pull/1), CI fixes in [PR #8](https://github.com/MightyB2B/tims/pull/8)) |
+| 2 | Purchase orders, pipeline board, free USPS/UPS/FedEx tracking, receiving, landed cost | **Built** on branch `phase-2`, in review |
+| 3 | Test checklists, testing queue, phone test runs, part-out wizard | **Next** |
 | 4 | Dashboard polish, phone scanning, selling, profit roll-ups, CSV export | Not started |
-
-The first CI run on PR #1 failed. The Docker base-image tag didn't exist, and CodeQL flagged the photo previews. Both are fixed in `d9b945f`.
 
 ## What Phase 1 delivers
 
@@ -42,6 +40,46 @@ The first CI run on PR #1 failed. The Docker base-image tag didn't exist, and Co
 
 **Security:** see [`SECURITY-DESIGN.md`](SECURITY-DESIGN.md) for the full OWASP Top 10:2025 mapping.
 
+## What Phase 2 delivers
+
+**Purchase orders** (`/purchases`)
+- Marketplace (eBay, Vinted, Facebook Marketplace, Whatnot, Mercari, local, other), seller, order number, order date, listing link, notes.
+- Lines with description, category, quantity and price, plus shipping, fees and tax. The form shows the total and each line's landed cost as you type.
+- Listing links are stored and shown, but the server never opens them.
+- Order status follows the parcels and receiving: Ordered → In transit → Ready to receive → Partly received → Received. Cancelled is set by hand.
+- Only the Owner can delete an order, and only before anything has been received from it.
+
+**Tracking**
+- Paste tracking numbers; the carrier (USPS, UPS or FedEx) is worked out from the format, with a link to the carrier's own page.
+- With API keys in `.env`, TIMS checks open parcels every `TIMS_TRACKING_HOURS` hours (default 4) and once right after they're added. "Check now" is on the order page. Every carrier call has a 10-second timeout and a size cap, and goes only to fixed carrier hosts.
+- Without keys, "Mark shipped" and "Mark delivered" move the order along by hand.
+- USPS uses the OAuth Tracking 3.0 API, supported until 31 July 2027.
+
+**Receiving** (`/purchases/PO-…/receive`)
+- Tick what arrived, set how many, and choose a separate item per unit or one lot item. Partial deliveries work.
+- Shipping, fees and tax are split across lines by price, then across units, to the cent. Each Item gets its landed cost, a "Received from PO-…" timeline entry and a link back to the order.
+- Everything happens in one database transaction. Labels for the new items are one click away.
+
+**Pipeline board** (`/pipeline`)
+- Lanes: Ordered, In transit and To receive (orders), then Received, Testing, In stock and For parts (items), with counts and values.
+- Drag an item between lanes to change its status (dnd-kit, mouse and touch). Each card also has a Move menu for keyboards and phones.
+
+**Also**
+- The audit log records purchase changes, receiving and hand-set parcel statuses. Its "Deletions" filter now covers items, locations and purchases, and there's a new "Purchases" filter.
+- `npm run seed:demo` adds three sample purchase orders.
+
+## How Phase 2 was tested
+
+- 38 unit tests, all passing. The new ones cover the cost split (including a 400-case check that every split adds up exactly), carrier detection, the USPS, UPS and FedEx parsers against sample responses and junk input, and order status.
+- Lint, type check and the production build are clean.
+- Tested in the browser on a fresh database:
+  - the board, dragging an item between lanes, and the Move menu; both changes saved and showed in the item's timeline
+  - receiving part of an order, then the rest: landed costs $52.41, $11.80 and $11.79, adding up exactly to the $76.00 order
+  - creating an order (a bad listing link is refused and the form keeps what was typed), editing it, and marking its parcel delivered
+  - the order page, form and board at 375 px wide
+  - the canvas photo preview on the new-item form
+- **Not tested:** live calls to the USPS, UPS and FedEx APIs, because no keys were available. The parsers are tested against sample responses built from each carrier's documentation.
+
 ## How Phase 1 was tested
 
 - 20 unit tests cover the password policy, role checks and money parsing. All pass.
@@ -68,40 +106,32 @@ The first CI run on PR #1 failed. The Docker base-image tag didn't exist, and Co
 
 - **Password blocklist:** a short built-in list. A full breached-password list can be added later.
 - **Failed sign-in alerts:** shown in the app and the audit log only. No push or email alerts yet.
+- **Carrier APIs:** check each one with real keys. USPS Tracking 3.0 retires on 31 July 2027; move to Tracking v3r2 before then.
 - **GitHub repo settings to turn on:**
   - Private vulnerability reporting, under Settings → Code security
   - Dependabot alerts
   - Secret scanning and push protection
 
-## Phase 2 brief
+## Phase 3 brief
 
-Read [`PLAN.md`](PLAN.md) first. It has the workflows and the data model, including the `PurchaseOrder`, `PurchaseLine` and `Shipment` tables.
+Read [`PLAN.md`](PLAN.md) first, especially the Test and Part out workflows and the `TestTemplate` / `TestRun` tables.
 
-**Purchase orders**
-- Marketplace, seller, listing URL, order number, ordered date, shipping, fees (such as Vinted's buyer-protection fee), tax and status.
-- Store listing URLs, but never fetch them on the server. Fetching would open an SSRF hole.
+**Test checklists**
+- Templates of steps, attached to a Model or a Category. An Item uses its Model's template, or else its Category's.
 
-**Pipeline board**
-- Ordered → In transit → Testing → In stock / For parts, as cards with photos.
-- Drag a card between lanes to change its status. The plan suggests dnd-kit for dragging.
+**Testing queue**
+- Items that are Received or Testing, oldest first. Receiving (Phase 2) already puts new items there.
 
-**Tracking**
-- Use the free USPS, UPS and FedEx developer APIs directly. No paid aggregator.
-- Detect the carrier from the tracking number's format.
-- Check each parcel on a timer every few hours, with timeouts on every request.
-- Without API keys, just link to the carrier's own tracking page.
-- Keys go in `.env` (see `.env.example`).
-- USPS retired Web Tools in January 2026. Use the new USPS APIs, with OAuth.
+**Phone test runs**
+- One step per screen: a photo, one question, and Pass, Fail or Skip. Every run is kept.
+- The result sets the Item's test result. A failed Item can be marked For parts in one click.
 
-**Receiving**
-- Tick each line as it arrives, and each line creates Items.
-- Split shipping, fees and tax across the lines by price to give each Item its landed cost.
-- Do all of this in one database transaction.
+**Part-out wizard**
+- Suggest parts from the Model's template. ICs are added by part number and marking.
+- Enter a rough value for each part, and split the parent's cost basis in proportion (reuse `src/lib/landed-cost.ts`).
+- Create every child in one transaction, and set the parent to Parted out.
 
-**Same rules as Phase 1**
-- Every server action checks the user's role on the server.
-- Every input is validated with Zod.
-- Important actions are written to the audit log.
+**Same rules as before:** role checks on the server, Zod on every input, important actions in the audit log.
 
 ## Working on it
 
