@@ -11,7 +11,7 @@
 | 1 | Sign-in and users, Items with photos and pulled parts, locations, labels, Docker deployment | **Done**, on `main` ([PR #1](https://github.com/MightyB2B/tims/pull/1), CI fixes in [PR #8](https://github.com/MightyB2B/tims/pull/8)) |
 | 2 | Purchase orders, pipeline board, free USPS/UPS/FedEx tracking, receiving, landed cost | **Done**, on `main` ([PR #9](https://github.com/MightyB2B/tims/pull/9), UI fixes in #10 to #13) |
 | 3 | Test checklists, testing queue, phone test runs, part-out wizard | **Done**, on `main` ([PR #14](https://github.com/MightyB2B/tims/pull/14)) |
-| 4 | Dashboard polish, phone scanning, selling, profit roll-ups, CSV export | **Built** on branch `phase-4`, in review |
+| 4 | Dashboard polish, phone scanning, selling, profit roll-ups, CSV export | **Done**, on `main` ([PR #15](https://github.com/MightyB2B/tims/pull/15)); camera scanning on every phone in review on `feat/camera-scanning` |
 
 ## What Phase 1 delivers
 
@@ -125,7 +125,8 @@
 **Phone scanning** (`/scan`, Owner and Editor)
 - Scan a shelf or bin label, then the items going onto it; each one is moved as it's scanned and the move goes on its timeline. A list shows what moved this session.
 - Scanning an item with no shelf picked just looks it up. Sold, scrapped and parted-out items aren't moved.
-- Uses the camera where the browser can read QR codes (Chrome and Edge on Android). Everywhere else, type the code or use a USB or Bluetooth scanner, which types into the box.
+- Scans with the phone's camera on iPhone and Android. Chrome on Android uses its own QR reader; everywhere else (Safari on iPhone, Firefox, desktop browsers) TIMS uses the bundled jsQR decoder, which reads a 25 mm label from about 10 to 25 cm. You can also type a code, or use a USB or Bluetooth scanner, which types into the box.
+- Browsers only allow the camera on `https://` addresses (or localhost), which the Caddy setup in DEPLOY.md provides. On a plain `http://` address the page says so and offers the code box.
 - Each location page has a "Scan items in" button. Only the code is read from a scanned link; its host is ignored.
 
 **Home dashboard**
@@ -144,7 +145,8 @@
   - selling it for $28 with $3.64 fees and $5 postage: profit $3.61 on the item, the parent, Home and the sales CSV; then undoing the sale
   - scanning at phone size: a shelf label link, then an item (moved, on its timeline), the same item again, a sold item (not moved) and nonsense (refused)
   - the three exports: right headers and file names, 401 without a session, 404 for an unknown kind
-- **Not tested:** the camera itself. The browser used for testing can't read QR codes from a camera; check it on an Android phone.
+- Camera scanning (added after Phase 4): unit tests decode real label codes with soft focus and noise at every size from 25 cm to close up; in the browser, a simulated 1280 × 720 camera showing a tilted shelf label was read and set the shelf, and a refused camera showed the right help.
+- **Not tested:** a real phone camera. Try it on the deployed (https) site on an iPhone and an Android phone.
 
 ## How Phase 3 was tested
 
@@ -181,7 +183,6 @@
 
 ## Open items
 
-- **Camera scanning on iPhone:** Safari can't read QR codes in the page yet, so iPhones use the code box (or the Camera app, which opens the label's page). A small QR-reading library would fix this.
 - **Setting Sold from the status menu** records no price, so that item counts as still in stock in profit roll-ups. Use "Mark sold" instead.
 - **Password blocklist:** a short built-in list. A full breached-password list can be added later.
 - **Failed sign-in alerts:** shown in the app and the audit log only. No push or email alerts yet.
@@ -194,7 +195,6 @@
 ## Next
 
 All four planned phases are built. Candidates for what comes next, in no order:
-- camera scanning on iPhone (see Open items)
 - a full breached-password list and push or email alerts for failed sign-ins
 - checking the carrier APIs with real keys, and moving to USPS Tracking v3r2 before 31 July 2027
 - reports over time: profit by month, by category and by marketplace

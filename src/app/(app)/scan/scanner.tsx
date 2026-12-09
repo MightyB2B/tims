@@ -4,28 +4,22 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, CameraOff, MapPin, X } from "lucide-react";
 import { Alert, Button, Input } from "@/components/ui";
+import { cameraSupport, createQrReader, type CameraSupport } from "@/lib/qr-reader";
 import { scanAction, type ScanResult } from "./actions";
-
-type Detector = { detect: (src: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
-declare global {
-  interface Window {
-    BarcodeDetector?: { new (opts: { formats: string[] }): Detector; getSupportedFormats?: () => Promise<string[]> };
-  }
-}
 
 type Logged = Extract<ScanResult, { kind: "item" }> & { at: number };
 
 /**
- * Scan a shelf's label, then the items going onto it. Uses the camera where the browser can read
- * QR codes (Chrome and Edge on Android, and desktop Chrome); everywhere else, type a code or use a
- * USB or Bluetooth scanner, which types into the box.
+ * Scan a shelf's label, then the items going onto it, with the phone's camera (iPhone and Android)
+ * or a USB or Bluetooth scanner, which types into the box.
  */
 export function Scanner({ initialTarget }: { initialTarget: { code: string; path: string } | null }) {
   const [target, setTarget] = useState(initialTarget);
   const [log, setLog] = useState<Logged[]>([]);
   const [msg, setMsg] = useState<{ tone: "ok" | "err" | "info"; text: string } | null>(null);
   const [camOn, setCamOn] = useState(false);
-  const [camSupported, setCamSupported] = useState<boolean | null>(null);
+  const [camSupport, setCamSupport] = useState<CameraSupport | null>(null);
+  const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const typed = useRef<HTMLInputElement>(null);
@@ -36,13 +30,8 @@ export function Scanner({ initialTarget }: { initialTarget: { code: string; path
   }, [target]);
 
   useEffect(() => {
-    const check = async () => {
-      const B = window.BarcodeDetector;
-      if (!B || !navigator.mediaDevices?.getUserMedia) return false;
-      const formats = (await B.getSupportedFormats?.()) ?? ["qr_code"];
-      return formats.includes("qr_code");
-    };
-    check().then(setCamSupported, () => setCamSupported(false));
+    // Read after mount: the server can't know what the browser supports.
+    Promise.resolve(cameraSupport()).then(setCamSupport);
   }, []);
 
   const handle = useCallback(async (raw: string) => {
@@ -86,27 +75,37 @@ export function Scanner({ initialTarget }: { initialTarget: { code: string; path
     let stream: MediaStream | null = null;
     let stopped = false;
     let timer = 0;
-    const B = window.BarcodeDetector!;
-    const det = new B({ formats: ["qr_code"] });
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        const [reader, s] = await Promise.all([
+          createQrReader(),
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }),
+        ]);
+        stream = s;
         if (stopped || !video.current) return;
         video.current.srcObject = stream;
         await video.current.play();
+        setStarting(false);
         const tick = async () => {
           if (stopped || !video.current) return;
           try {
-            const codes = await det.detect(video.current);
-            if (codes[0]?.rawValue) await handle(codes[0].rawValue);
+            const text = await reader.read(video.current);
+            if (text) await handle(text);
           } catch {
             /* a frame that couldn't be read */
           }
-          timer = window.setTimeout(tick, 250);
+          timer = window.setTimeout(tick, 200);
         };
         tick();
-      } catch {
-        setMsg({ tone: "err", text: "The camera couldn't start. Allow camera access for this site, or type the code below." });
+      } catch (err) {
+        const denied = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError");
+        setMsg({
+          tone: "err",
+          text: denied
+            ? "Camera access was refused. Allow it for this site in the browser's settings (on iPhone: Settings › Safari › Camera), or type the code below."
+            : "The camera couldn't start. Close other apps using it and try again, or type the code below.",
+        });
+        setStarting(false);
         setCamOn(false);
       }
     })();
@@ -137,21 +136,32 @@ export function Scanner({ initialTarget }: { initialTarget: { code: string; path
         ) : null}
       </div>
 
-      {camSupported ? (
+      {camSupport === "ok" ? (
         <div className="grid gap-2">
           {camOn ? (
             <div className="relative overflow-hidden rounded-xl bg-black">
-              <video ref={video} playsInline muted className="aspect-[4/3] w-full object-cover" />
-              <div className="pointer-events-none absolute inset-[18%] rounded-2xl border-2 border-white/80" aria-hidden />
+              <video ref={video} playsInline muted autoPlay className="aspect-[4/3] w-full object-cover" />
+              <div className="pointer-events-none absolute left-1/2 top-1/2 aspect-square w-[60%] max-h-[75%] -translate-x-1/2 -translate-y-1/2 rounded-2xl border-2 border-white/80" aria-hidden />
+              {starting ? <span className="absolute inset-0 grid place-items-center text-[14px] text-white/80">Starting the camera…</span> : null}
               {busy ? <span className="absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[12px] text-white">Checking…</span> : null}
             </div>
           ) : null}
-          <Button type="button" variant={camOn ? "secondary" : "primary"} onClick={() => setCamOn((v) => !v)}>
+          <Button
+            type="button"
+            variant={camOn ? "secondary" : "primary"}
+            onClick={() => {
+              setStarting(!camOn);
+              setCamOn((v) => !v);
+            }}
+          >
             {camOn ? <CameraOff className="size-4" aria-hidden /> : <Camera className="size-4" aria-hidden />} {camOn ? "Stop camera" : "Scan with the camera"}
           </Button>
+          {camOn ? <p className="text-center text-[12.5px] text-mute">Hold the label inside the square, 10 to 20 cm away.</p> : null}
         </div>
-      ) : camSupported === false ? (
-        <p className="text-[13.5px] text-mute">This browser can&apos;t read QR codes from the camera. Type a code, or use a USB or Bluetooth scanner, which types into the box.</p>
+      ) : camSupport === "insecure" ? (
+        <p className="text-[13.5px] text-mute">The camera only works on the secure (https://) address of TIMS. Open it that way, or type a code below.</p>
+      ) : camSupport === "none" ? (
+        <p className="text-[13.5px] text-mute">This browser can&apos;t use a camera. Type a code, or use a USB or Bluetooth scanner, which types into the box.</p>
       ) : null}
 
       <form
