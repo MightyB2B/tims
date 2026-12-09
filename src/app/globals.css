@@ -68,8 +68,11 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
-* {
-  min-width: 0;
+/* Base layer, so a min-w-* utility can still set a real minimum. */
+@layer base {
+  * {
+    min-width: 0;
+  }
 }
 .studio {
   background: var(--studio);
@@ -77,9 +80,13 @@ body {
 .art-shadow {
   filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.12));
 }
-:focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: 2px;
+/* In the base layer so a component's own outline-none (text fields show focus with their border,
+   the search box with its dialog) can override it. Buttons and links keep this ring. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
+  }
 }
 input,
 select,
