@@ -15,7 +15,43 @@ Internet ──443──▶ Caddy (automatic HTTPS) ──▶ tims (Next.js, por
 - Everything you'd need to back up is in `./data`.
 - A small VPS is enough: 1 vCPU, 1 GB RAM and Ubuntu 24.04 LTS.
 
-## Steps
+## Quick install (recommended)
+
+On a fresh Ubuntu 22.04 or 24.04 VPS:
+
+1. **Create a DNS record.** Add an `A` record, such as `tims.example.com`, pointing to the VPS IP address.
+2. **Download the installer and read it** (it runs as root, so look before you run):
+   ```bash
+   curl -fsSLo install.sh https://raw.githubusercontent.com/MightyB2B/tims/main/scripts/install.sh
+   less install.sh
+   ```
+3. **Run it:**
+   ```bash
+   sudo bash install.sh
+   ```
+
+It asks for the domain, then:
+
+- checks the server (Ubuntu version, 64-bit, 5 GB free disk, ports 80 and 443 free) and that the domain points at it
+- installs Docker from Docker's own package repository
+- adds a swap file on servers with less than about 2.5 GB of memory, so the build doesn't run out
+- turns on the firewall, allowing SSH (on whatever port it really uses), 80 and 443, and warns if SSH still accepts passwords
+- turns on automatic Ubuntu security updates
+- clones TIMS into `/opt/tims`, writes `.env` with a new session secret, and creates the private data folder
+- sets up a nightly database backup to `/var/backups/tims` (14 days kept)
+- builds and starts TIMS, waits until it's healthy and served over HTTPS, and prints the one-time link to create the Owner
+
+The link is shown on screen but kept out of the install log (`/var/log/tims-install.log`). Open it, create the Owner, and turn on two-step sign-in.
+
+**To upgrade later**, run it again: `cd /opt/tims && sudo bash scripts/install.sh`. It pulls the latest code, rebuilds, and keeps `.env` and `data/`.
+
+**Without questions**, for scripts: `sudo bash install.sh --yes --domain tims.example.com`. See `--help` for the rest, such as `--dir`, `--ref` (a branch or tag) and `--skip-firewall`.
+
+Every change to the installer is tested on a fresh Ubuntu 24.04 machine in CI: a new install, the backup, and an upgrade.
+
+## Steps by hand
+
+The installer does these for you. They're here if you'd rather do it yourself.
 
 1. **Create a DNS record.** Add an `A` record, such as `tims.example.com`, pointing to the VPS IP address.
 2. **Install Docker:**
@@ -76,6 +112,8 @@ The server needs outbound HTTPS to `apis.usps.com`, `onlinetools.ups.com` and `a
   If they also lost their phone and their backup codes, add `--reset-two-step` to remove their authenticator too. Every use is written to the audit log.
 
 ## Backups
+
+The installer sets up the nightly snapshot below as `/usr/local/sbin/tims-backup`. By hand:
 
 - Run a nightly cron job that takes a consistent snapshot of the database:
   ```bash

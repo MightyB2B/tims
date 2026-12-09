@@ -30,17 +30,17 @@ It does the same job as InvenTree, but it's built around one idea: **every physi
 
 ## Running it
 
-On an Ubuntu server with Docker:
+On a fresh Ubuntu 22.04 or 24.04 VPS, with a DNS record pointing at it:
 
 ```bash
-git clone https://github.com/MightyB2B/tims.git && cd tims
-cp .env.example .env   # set TIMS_DOMAIN and TIMS_SESSION_SECRET
-mkdir -p data && sudo chown 1000:1000 data
-docker compose up -d --build
-docker compose logs tims | grep -A2 setup   # one-time link to create the Owner
+curl -fsSLo install.sh https://raw.githubusercontent.com/MightyB2B/tims/main/scripts/install.sh
+less install.sh        # it runs as root: read it first
+sudo bash install.sh   # asks for the domain, sets everything up, prints the Owner setup link
 ```
 
-[`docs/DEPLOY.md`](docs/DEPLOY.md) has the full VPS guide, backups, account recovery and local development.
+It installs Docker, the firewall, swap on small servers, security updates and nightly backups, then builds and starts TIMS behind Caddy with HTTPS. Run it again to upgrade.
+
+[`docs/DEPLOY.md`](docs/DEPLOY.md) has what it does step by step, the manual install, backups, account recovery and local development.
 
 ## Roadmap
 
