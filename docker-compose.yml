@@ -19,7 +19,7 @@ services:
     expose: ["3000"] # reachable only by Caddy, never directly from the internet
 
   caddy:
-    image: caddy:2.10.2-alpine
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     env_file: .env
     ports:
