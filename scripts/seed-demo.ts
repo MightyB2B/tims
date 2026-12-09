@@ -104,4 +104,56 @@ po(
   [{ carrier: "ups", trackingNumber: "1Z999AA10123456784", status: "delivered", manual: true, deliveredAt: daysAgo(0.2), statusText: "Delivered", events: events([[5, "Delivered", "FREMONT, CA"], [9, "Out For Delivery Today", "FREMONT, CA"]]) }],
 );
 
-console.log("Demo inventory and purchases added.");
+/* Testing: two checklists attached to categories, and two Models with part lists. */
+const steps = (...qs: [string, string?][]) => JSON.stringify(qs.map(([q, hint]) => (hint ? { q, hint } : { q })));
+const consoleCheck = db
+  .insert(s.testTemplate)
+  .values({
+    name: "Console bench check",
+    steps: steps(
+      ["Powers on?", "Power light comes on and the fan spins."],
+      ["Shows a picture?", "Composite or HDMI, whichever it has."],
+      ["Controller ports work?", "Try each port with a known-good pad."],
+      ["Reads a disc or cartridge?"],
+      ["Any burning smell or loud noise?", "Fail if yes."],
+      ["Ran for 10 minutes without freezing?"],
+    ),
+  })
+  .returning()
+  .get();
+const handheldCheck = db
+  .insert(s.testTemplate)
+  .values({ name: "Handheld check", steps: steps(["Powers on?"], ["Screen clear, no dead lines?"], ["All buttons respond?"], ["Speaker and headphone jack work?"], ["Charges or holds batteries?"]) })
+  .returning()
+  .get();
+db.update(s.category).set({ testTemplateId: consoleCheck.id }).where(eq(s.category.name, "Consoles")).run();
+db.update(s.category).set({ testTemplateId: handheldCheck.id }).where(eq(s.category.name, "Handhelds")).run();
+
+const parts = (...ps: [string, "part" | "ic", string | null, number][]) => JSON.stringify(ps.map(([name, kind, c, valueCents]) => ({ name, kind, categoryId: c ? cat(c) : null, valueCents })));
+const wiiModel = db
+  .insert(s.model)
+  .values({
+    brand: "Nintendo",
+    name: "Wii",
+    modelNumber: "RVL-001",
+    categoryId: cat("Consoles"),
+    parts: parts(["Motherboard", "part", "Motherboards", 1500], ["Disc drive", "part", "Drives", 1200], ["Bluetooth module", "part", "Modules", 300], ["Power supply", "part", "Power supplies", 600], ["Shell & fan", "part", "Shells & cases", 300], ["NAND flash", "ic", "ICs", 400]),
+    notes: "Early boards have GameCube ports. Check for a swollen capacitor near the AV port.",
+  })
+  .returning()
+  .get();
+const gcModel = db
+  .insert(s.model)
+  .values({
+    brand: "Nintendo",
+    name: "GameCube",
+    modelNumber: "DOL-001",
+    categoryId: cat("Consoles"),
+    parts: parts(["Motherboard", "part", "Motherboards", 2500], ["Disc drive", "part", "Drives", 1500], ["Controller board", "part", "Modules", 800], ["Digital AV port", "part", "Modules", 3000], ["Shell", "part", "Shells & cases", 600]),
+  })
+  .returning()
+  .get();
+db.update(s.item).set({ modelId: wiiModel.id }).where(eq(s.item.id, wii.id)).run();
+db.update(s.item).set({ modelId: gcModel.id }).where(eq(s.item.name, "GameCube DOL-001")).run();
+
+console.log("Demo inventory, purchases, checklists and models added.");

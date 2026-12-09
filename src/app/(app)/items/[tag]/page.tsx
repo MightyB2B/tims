@@ -1,16 +1,18 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Pencil, Plus, QrCode, ShoppingCart, Trash2 } from "lucide-react";
+import { ClipboardCheck, Library, Pencil, Plus, QrCode, Scissors, ShoppingCart, Trash2 } from "lucide-react";
 import { Art } from "@/components/art";
 import { ItemCard, ItemGrid } from "@/components/item-card";
 import { Alert, ButtonLink, Card, Pill } from "@/components/ui";
-import { ancestors, childCounts, getItemByTag, itemEvents, itemPhotos, listItems, listLocations, locationPath } from "@/lib/inventory";
+import { ancestors, childCounts, getItemByTag, inheritedEvents, itemEvents, itemPhotos, listItems, listLocations, locationPath } from "@/lib/inventory";
 import { dateTime, MARKETPLACE, money, PART_COLORS, shortDate, STATUS, TEST } from "@/lib/labels";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 import { deleteItemAction, setStatusAction } from "../actions";
 import { Gallery } from "./gallery";
 import { purchaseOfLine } from "@/lib/purchasing";
+import { getModel, itemRuns, modelLabel, openRun } from "@/lib/test-data";
+import { runCounts } from "@/lib/testing";
 
 export async function generateMetadata({ params }: PageProps<"/items/[tag]">) {
   const { tag } = await params;
@@ -37,6 +39,11 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
   const [photos, events, children, chain, locs] = await Promise.all([itemPhotos(it.id), itemEvents(it.id), listItems({ parentId: it.id }), ancestors(it.parentId), listLocations()]);
   const grand = await childCounts(children.map((c) => c.id));
   const bought = it.purchaseLineId ? await purchaseOfLine(it.purchaseLineId) : null;
+  const [runs, open, linkedModel, inherited] = await Promise.all([itemRuns(it.id, 1), openRun(it.id), it.modelId ? getModel(it.modelId) : null, inheritedEvents(chain, new Date(it.createdAt))]);
+  const lastRun = runs.find((r) => r.finishedAt) ?? null;
+  const lastCounts = lastRun ? runCounts(lastRun.steps) : null;
+  const partedOut = typeof sp.partedOut === "string" ? sp.partedOut.split(",").filter(Boolean).slice(0, 200) : [];
+  const canPartOut = !["parted_out", "sold", "scrapped"].includes(it.status);
   const locPath = locationPath(locs, it.locationId);
   const st = STATUS[it.status];
   const tr = TEST[it.testResult];
@@ -84,6 +91,21 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
         <span>Added {shortDate(it.createdAt)}</span>
       </div>
 
+      {partedOut.length ? (
+        <div className="mb-4">
+          <Alert tone="ok">
+            Parted out into {partedOut.length} part{partedOut.length === 1 ? "" : "s"}.{" "}
+            <Link href={`/labels/print?items=${partedOut.join(",")}`} className="font-semibold underline-offset-2 hover:underline">
+              Print their labels
+            </Link>
+          </Alert>
+        </div>
+      ) : null}
+      {sp.tested ? (
+        <div className="mb-4">
+          <Alert tone="ok">Test saved.</Alert>
+        </div>
+      ) : null}
       {sp.photoError ? <div className="mb-4"><Alert>{String(sp.photoError).slice(0, 200)}</Alert></div> : null}
       {sp.deleteError ? <div className="mb-4"><Alert>Items with pulled parts can&apos;t be deleted. Remove or re-home the parts first.</Alert></div> : null}
 
@@ -93,7 +115,15 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
             <ButtonLink href={`/items/${it.tag}/edit`} variant="secondary">
               <Pencil className="size-4" aria-hidden /> Edit
             </ButtonLink>
-            <ButtonLink href={`/items/new?parent=${it.tag}`} variant="secondary">
+            <ButtonLink href={`/items/${it.tag}/test`} variant="secondary">
+              <ClipboardCheck className="size-4" aria-hidden /> {open ? "Resume test" : "Test"}
+            </ButtonLink>
+            {canPartOut ? (
+              <ButtonLink href={`/items/${it.tag}/part-out`} variant="secondary">
+                <Scissors className="size-4" aria-hidden /> Part out
+              </ButtonLink>
+            ) : null}
+            <ButtonLink href={`/items/new?parent=${it.tag}`} variant="ghost">
               <Plus className="size-4" aria-hidden /> Add pulled part
             </ButtonLink>
             <form action={setStatusAction.bind(null, it.tag)} className="flex gap-2">
@@ -144,10 +174,61 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
             </Card>
           ) : null}
           <Card title="Test result" aside={tr?.label}>
-            <p className="text-[14px] text-mute">
-              {it.testResult === "untested" ? "Not tested yet. Test checklists and the bench view arrive in Phase 3; for now, set the result when you edit." : `Marked ${tr?.label.toLowerCase()}.`}
-            </p>
+            {open ? (
+              <p className="text-[14px] text-mute">
+                A test is in progress: {open.steps.filter((s) => s.result).length} of {open.steps.length} steps done.{" "}
+                {canEdit ? (
+                  <Link href={`/items/${it.tag}/test`} className="font-medium text-ink underline-offset-2 hover:underline">
+                    Resume it
+                  </Link>
+                ) : null}
+              </p>
+            ) : lastRun && lastCounts ? (
+              <div className="grid gap-2 text-[14px]">
+                {/* One segment per step, coloured by its answer. */}
+                <div className="flex gap-0.5" role="img" aria-label={`${lastCounts.pass} passed, ${lastCounts.fail} failed, ${lastCounts.skip} skipped`}>
+                  {lastRun.steps.map((s, i) => (
+                    <i key={i} title={s.q} className={`h-2 flex-1 rounded-full ${s.result === "pass" ? "bg-acc" : s.result === "fail" ? "bg-red" : "bg-line"}`} />
+                  ))}
+                </div>
+                <p className="text-mute">
+                  {lastRun.templateName ?? "Checklist"} · {lastCounts.pass} passed, {lastCounts.fail} failed{lastCounts.skip ? `, ${lastCounts.skip} skipped` : ""} · {shortDate(lastRun.finishedAt!)}
+                </p>
+                {lastRun.steps.some((s) => s.result === "fail") ? (
+                  <ul className="grid gap-0.5 text-[13px]">
+                    {lastRun.steps
+                      .filter((s) => s.result === "fail")
+                      .slice(0, 5)
+                      .map((s, i) => (
+                        <li key={i} className="text-red">
+                          Failed: {s.q}
+                          {s.note ? <span className="text-mute"> ({s.note})</span> : null}
+                        </li>
+                      ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : (
+              <p className="text-[14px] text-mute">{it.testResult === "untested" ? "Not tested yet." : `Marked ${tr?.label.toLowerCase()} without a checklist.`}</p>
+            )}
           </Card>
+          {linkedModel ? (
+            <Card>
+              <div className="flex items-center gap-3 text-[14px] leading-snug">
+                <Library className="size-5 flex-none text-mute" aria-hidden />
+                <div className="min-w-0">
+                  {canEdit ? (
+                    <Link href={`/models/${linkedModel.id}`} className="font-medium hover:underline">
+                      {modelLabel(linkedModel)}
+                    </Link>
+                  ) : (
+                    <span className="font-medium">{modelLabel(linkedModel)}</span>
+                  )}
+                  <span className="block text-[13px] text-mute">Model · {linkedModel.parts.length ? `${linkedModel.parts.length} parts to pull` : "no part list"}</span>
+                </div>
+              </div>
+            </Card>
+          ) : null}
           <Card>
             <div className="flex items-center gap-3">
               <span className="studio grid h-11 w-14 flex-none place-items-center rounded-lg border border-line">
@@ -201,7 +282,12 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
                 Add a pulled part
               </Link>
             ) : null}{" "}
-            Boards, drives, modules and ICs each get their own tag and stay linked here. The guided part-out wizard comes in Phase 3.
+            Boards, drives, modules and ICs each get their own tag and stay linked here.{" "}
+            {canEdit && canPartOut ? (
+              <Link href={`/items/${it.tag}/part-out`} className="font-medium text-ink underline-offset-2 hover:underline">
+                Part it out
+              </Link>
+            ) : null}
           </p>
         )}
       </Card>
@@ -213,6 +299,18 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
               <li key={e.id} className="grid grid-cols-[110px_minmax(0,1fr)] gap-3">
                 <time className="whitespace-nowrap text-[13px] text-mute">{dateTime(e.at)}</time>
                 <span>{e.message}</span>
+              </li>
+            ))}
+            {/* Before it was pulled, this part shared its parent's history. */}
+            {inherited.map((e) => (
+              <li key={`i${e.id}`} className="grid grid-cols-[110px_minmax(0,1fr)] gap-3 text-mute">
+                <time className="whitespace-nowrap text-[13px]">{dateTime(e.at)}</time>
+                <span>
+                  {e.message}{" "}
+                  <Link href={`/items/${e.from}`} className="font-mono text-[12px] hover:text-ink">
+                    on {e.from}
+                  </Link>
+                </span>
               </li>
             ))}
           </ul>

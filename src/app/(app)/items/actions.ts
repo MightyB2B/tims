@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, sqlite } from "@/db";
-import { category, item, ITEM_STATUSES, location, photo, TEST_RESULTS } from "@/db/schema";
+import { category, item, ITEM_STATUSES, location, model, photo, TEST_RESULTS } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { getItemByTag, logEvent, nextItemTag, TAG_RE } from "@/lib/inventory";
 import { money, parseMoney, STATUS, TEST } from "@/lib/labels";
@@ -30,6 +30,7 @@ const ItemInput = z.object({
   serial: opt(80),
   notes: opt(4000),
   categoryId: z.coerce.number().int().positive().nullable().optional(),
+  modelId: z.coerce.number().int().positive().nullable().optional(),
   locationId: z.coerce.number().int().positive().nullable().optional(),
   status: z.enum(ITEM_STATUSES),
   testResult: z.enum(TEST_RESULTS),
@@ -53,6 +54,7 @@ function readForm(form: FormData) {
     serial: get("serial"),
     notes: get("notes"),
     categoryId: num("categoryId"),
+    modelId: num("modelId"),
     locationId: num("locationId"),
     status: get("status") ?? "in_stock",
     testResult: get("testResult") ?? "untested",
@@ -72,6 +74,7 @@ function echo(form: FormData) {
 async function validateRefs(data: z.infer<typeof ItemInput>) {
   if (data.categoryId && !(await db.query.category.findFirst({ where: eq(category.id, data.categoryId) }))) return "That category no longer exists.";
   if (data.locationId && !(await db.query.location.findFirst({ where: eq(location.id, data.locationId) }))) return "That location no longer exists.";
+  if (data.modelId && !(await db.query.model.findFirst({ where: eq(model.id, data.modelId) }))) return "That model no longer exists.";
   return null;
 }
 
@@ -110,6 +113,7 @@ export async function createItemAction(_prev: ItemFormState, form: FormData): Pr
         serial: data.serial ?? null,
         notes: data.notes ?? null,
         categoryId: data.categoryId ?? null,
+        modelId: data.modelId ?? null,
         locationId: data.locationId ?? null,
         status: data.status,
         testResult: data.testResult,
@@ -164,6 +168,7 @@ export async function updateItemAction(tag: string, _prev: ItemFormState, form: 
       serial: data.serial ?? null,
       notes: data.notes ?? null,
       categoryId: data.categoryId ?? null,
+      modelId: data.modelId ?? null,
       locationId: data.locationId ?? null,
       status: data.status,
       testResult: data.testResult,

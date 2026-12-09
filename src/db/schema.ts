@@ -142,13 +142,47 @@ export const TEST_RESULTS = ["untested", "working", "partial", "dead"] as const;
 export const ART_KINDS = ["console", "console_dark", "handheld", "laptop", "board", "drive", "psu", "chip", "module", "shell", "box"] as const;
 export const LOCATION_KINDS = ["room", "shelf", "bin", "box", "other"] as const;
 
+/** A test checklist. steps is JSON: { q: string; hint?: string }[]. */
+export const testTemplate = sqliteTable("test_template", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  steps: text("steps").notNull().default("[]"),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  createdAt: ts("created_at").notNull().default(now),
+  updatedAt: ts("updated_at").notNull().default(now),
+});
+
 export const category = sqliteTable("category", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   parentId: integer("parent_id").references((): AnySQLiteColumn => category.id, { onDelete: "set null" }),
   art: text("art", { enum: ART_KINDS }).notNull().default("box"),
+  /** Checklist used for items in this category when their Model has none. */
+  testTemplateId: integer("test_template_id").references(() => testTemplate.id, { onDelete: "set null" }),
   createdAt: ts("created_at").notNull().default(now),
 });
+
+/**
+ * A reusable reference such as "Nintendo Wii RVL-001". Optional: nothing needs a Model.
+ * parts is JSON: { name; kind: "part" | "ic"; categoryId: number | null; valueCents: number }[],
+ * the part-out wizard's suggestions.
+ */
+export const model = sqliteTable(
+  "model",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    brand: text("brand"),
+    name: text("name").notNull(),
+    modelNumber: text("model_number"),
+    categoryId: integer("category_id").references(() => category.id, { onDelete: "set null" }),
+    testTemplateId: integer("test_template_id").references(() => testTemplate.id, { onDelete: "set null" }),
+    parts: text("parts").notNull().default("[]"),
+    notes: text("notes"),
+    createdAt: ts("created_at").notNull().default(now),
+    updatedAt: ts("updated_at").notNull().default(now),
+  },
+  (t) => [index("model_category_idx").on(t.categoryId)],
+);
 
 export const location = sqliteTable(
   "location",
@@ -177,6 +211,7 @@ export const item = sqliteTable(
     serial: text("serial"),
     notes: text("notes"),
     categoryId: integer("category_id").references(() => category.id, { onDelete: "set null" }),
+    modelId: integer("model_id").references(() => model.id, { onDelete: "set null" }),
     parentId: integer("parent_id").references((): AnySQLiteColumn => item.id, { onDelete: "restrict" }),
     locationId: integer("location_id").references(() => location.id, { onDelete: "set null" }),
     status: text("status", { enum: ITEM_STATUSES }).notNull().default("in_stock"),
@@ -198,6 +233,7 @@ export const item = sqliteTable(
     index("item_location_idx").on(t.locationId),
     index("item_status_idx").on(t.status),
     index("item_purchase_line_idx").on(t.purchaseLineId),
+    index("item_model_idx").on(t.modelId),
   ],
 );
 
@@ -229,6 +265,30 @@ export const event = sqliteTable(
     at: ts("at").notNull().default(now),
   },
   (t) => [index("event_item_idx").on(t.itemId)],
+);
+
+export const STEP_RESULTS = ["pass", "fail", "skip"] as const;
+
+/**
+ * One test of one item. steps is a JSON snapshot of the checklist with the answers:
+ * { q; hint?; result: "pass" | "fail" | "skip" | null; note?: string }[], so editing the
+ * template later never changes a past run. result and finishedAt are set when it's finished.
+ */
+export const testRun = sqliteTable(
+  "test_run",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    itemId: integer("item_id").notNull().references(() => item.id, { onDelete: "cascade" }),
+    templateId: integer("template_id").references(() => testTemplate.id, { onDelete: "set null" }),
+    templateName: text("template_name"),
+    steps: text("steps").notNull().default("[]"),
+    result: text("result", { enum: TEST_RESULTS }),
+    notes: text("notes"),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    startedAt: ts("started_at").notNull().default(now),
+    finishedAt: ts("finished_at"),
+  },
+  (t) => [index("test_run_item_idx").on(t.itemId)],
 );
 
 export const counter = sqliteTable("counter", {
