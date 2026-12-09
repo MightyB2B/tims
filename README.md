@@ -51,6 +51,7 @@ docker compose logs tims | grep -A2 setup   # one-time link to create the Owner
 
 ## Docs
 
+- [`docs/STATUS.md`](docs/STATUS.md): what's built, what's next and the next phase's brief
 - [`docs/PLAN.md`](docs/PLAN.md): the data model, workflows and design rules
 - [`docs/mockups.html`](docs/mockups.html): visual mock-ups (open it in a browser)
 - [`docs/DEPLOY.md`](docs/DEPLOY.md): Ubuntu VPS deployment and local development
