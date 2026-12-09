@@ -101,6 +101,22 @@ export async function itemEvents(itemId: number) {
   return db.select().from(event).where(eq(event.itemId, itemId)).orderBy(desc(event.at), desc(event.id)).limit(50);
 }
 
+/**
+ * A pulled part inherits its parent's history: the ancestors' events up to the moment the part
+ * was created, labelled with where they happened.
+ */
+export async function inheritedEvents(chain: { id: number; tag: string }[], until: Date) {
+  if (!chain.length) return [];
+  const rows = await db
+    .select()
+    .from(event)
+    .where(and(inArray(event.itemId, chain.map((c) => c.id)), sql`${event.at} <= ${until.getTime()}`))
+    .orderBy(desc(event.at), desc(event.id))
+    .limit(50);
+  const tagOf = new Map(chain.map((c) => [c.id, c.tag]));
+  return rows.map((e) => ({ ...e, from: tagOf.get(e.itemId) ?? null }));
+}
+
 /** Root-first chain of ancestors, for "parted out from …" breadcrumbs. */
 export async function ancestors(parentId: number | null) {
   const chain: { id: number; tag: string; name: string }[] = [];

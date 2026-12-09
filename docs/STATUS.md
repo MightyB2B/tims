@@ -9,9 +9,9 @@
 |---|---|---|
 | Planning | Plan, mock-ups, security design, deploy guide | **Done**, on `main` |
 | 1 | Sign-in and users, Items with photos and pulled parts, locations, labels, Docker deployment | **Done**, on `main` ([PR #1](https://github.com/MightyB2B/tims/pull/1), CI fixes in [PR #8](https://github.com/MightyB2B/tims/pull/8)) |
-| 2 | Purchase orders, pipeline board, free USPS/UPS/FedEx tracking, receiving, landed cost | **Built** on branch `phase-2`, in review |
-| 3 | Test checklists, testing queue, phone test runs, part-out wizard | **Next** |
-| 4 | Dashboard polish, phone scanning, selling, profit roll-ups, CSV export | Not started |
+| 2 | Purchase orders, pipeline board, free USPS/UPS/FedEx tracking, receiving, landed cost | **Done**, on `main` ([PR #9](https://github.com/MightyB2B/tims/pull/9), UI fixes in #10 to #13) |
+| 3 | Test checklists, testing queue, phone test runs, part-out wizard | **Built** on branch `phase-3`, in review |
+| 4 | Dashboard polish, phone scanning, selling, profit roll-ups, CSV export | **Next** |
 
 ## What Phase 1 delivers
 
@@ -32,7 +32,7 @@
   - the storage location
   - the "Parts pulled" grid with a cost-split bar
   - a timeline and notes
-- Pulled parts each get their own tag and stay linked to their parent, any number of levels deep. Today you add them one at a time with "Add pulled part"; the guided wizard is Phase 3.
+- Pulled parts each get their own tag and stay linked to their parent, any number of levels deep. Add them one at a time with "Add pulled part", or all at once with the Phase 3 part-out wizard.
 - Photos come from the camera or an upload. They're validated, re-encoded with EXIF and GPS removed, and shown only to signed-in users.
 - Locations nest as rooms, shelves and bins, drawn as a shelf grid with thumbnails.
 - Labels are printable 62 × 29 mm QR labels that open the item or location.
@@ -80,6 +80,47 @@
   - the canvas photo preview on the new-item form
 - **Not tested:** live calls to the USPS, UPS and FedEx APIs, because no keys were available. The parsers are tested against sample responses built from each carrier's documentation.
 
+## What Phase 3 delivers
+
+**Models** (`/models`)
+- Optional references such as "Nintendo Wii RVL-001": brand, name, model number, category, notes, a checklist, and the parts it usually yields (parts and chips, each with a rough value).
+- Items link to a Model from the item form.
+
+**Checklists** (`/testing/checklists`)
+- Named lists of yes-or-no steps with optional hints, reorderable. Attach one to categories from the checklist, or to a Model from the Model.
+- An item uses its Model's checklist, or else its category's.
+
+**Testing queue** (`/testing`)
+- Every Received or Testing item, oldest first, with the checklist it will use, how long it has waited and the progress of any test in progress. Recently tested items alongside.
+
+**Test runs** (`/items/TIMS-…/test`)
+- One step per screen, sized for a phone: the item's photo, the question, the hint, an optional note, and big Fail, Skip and Pass buttons. A progress bar shows each answer's colour and jumps to any step.
+- Answers save as you go, so a test can be picked up later or on another device. Starting a test moves a Received item to Testing.
+- The review screen works out the result: all passed is Working, all failed is Dead, a mix is Partial, and skips don't count. One click finishes and moves the item on (In stock, or For parts for a dead item, by default).
+- Every run keeps its own copy of the steps, so editing a checklist never changes past results. The item page shows the last run as a coloured bar and lists failed steps with their notes.
+- Items with no checklist can have their result recorded directly.
+
+**Part-out wizard** (`/items/TIMS-…/part-out`)
+- Starts from the linked Model's part list; add or remove rows. Chips take a part number and the marking printed on them.
+- The parent's cost (less anything earlier pulled parts already carry) is split by the rough values, to the cent, with a live preview bar. Blank values split equally.
+- One transaction creates every part with its own tag, location and status (In stock, the testing queue, or For parts), and marks the parent Parted out. A link prints all their labels.
+- A pulled part's timeline includes its parent's history up to the moment it was pulled.
+
+**Also**
+- Audit log entries for checklist and Model changes and for part-outs. Deleting a checklist or Model is Owner-only.
+- `npm run seed:demo` adds two checklists and two Models.
+
+## How Phase 3 was tested
+
+- 46 unit tests, all passing. The 8 new ones cover the result rule, the checklist choice, reading stored checklists, runs and part lists defensively, and the part-out split (including 300 random cases that always add up).
+- Lint, type check and the production build are clean.
+- Tested in the browser on the dev database:
+  - making a checklist with three steps, reordering them and attaching it to Consoles
+  - the queue showing each item's checklist
+  - a test on a phone-sized screen: pass, fail with a note, reload (it picked up at step 3), pass, finish as Partial and In stock
+  - making a Model with two parts and a chip, linking an item to it, and parting it out: $15.75 + $21.00 + $5.25 = the $42.00 cost, the chip filed under ICs with its marking, and the parent's history on the chip's timeline
+- **Not built:** taking a photo inside a test step. Each step shows the item's photo; add photos on the item page.
+
 ## How Phase 1 was tested
 
 - 20 unit tests cover the password policy, role checks and money parsing. All pass.
@@ -112,24 +153,22 @@
   - Dependabot alerts
   - Secret scanning and push protection
 
-## Phase 3 brief
+## Phase 4 brief
 
-Read [`PLAN.md`](PLAN.md) first, especially the Test and Part out workflows and the `TestTemplate` / `TestRun` tables.
+Read [`PLAN.md`](PLAN.md) first, especially the Store and Sell workflows and the design rules.
 
-**Test checklists**
-- Templates of steps, attached to a Model or a Category. An Item uses its Model's template, or else its Category's.
+**Phone scanning**
+- Scan a location's QR label, then scan items to move them into it. Use the phone camera in the browser; no app.
 
-**Testing queue**
-- Items that are Received or Testing, oldest first. Receiving (Phase 2) already puts new items there.
+**Selling**
+- On an item: listing link, asking price, sale price, fees and postage. Statuses Listed and Sold already exist.
+- Profit per item (sale price less fees, postage and cost basis), rolled up to the parent it was pulled from and to the purchase order it came on.
 
-**Phone test runs**
-- One step per screen: a photo, one question, and Pass, Fail or Skip. Every run is kept.
-- The result sets the Item's test result. A failed Item can be marked For parts in one click.
+**Home dashboard**
+- Pipeline counts, the bench queue, money tied up in stock, and profit this month, drawn as shapes (bars, rings) with the figure beside them.
 
-**Part-out wizard**
-- Suggest parts from the Model's template. ICs are added by part number and marking.
-- Enter a rough value for each part, and split the parent's cost basis in proportion (reuse `src/lib/landed-cost.ts`).
-- Create every child in one transaction, and set the parent to Parted out.
+**CSV export**
+- Items, purchases and sales. Owner and Editor only, written to the audit log (`export` is already an audit action).
 
 **Same rules as before:** role checks on the server, Zod on every input, important actions in the audit log.
 

@@ -48,6 +48,7 @@ export function ItemForm({
   action,
   categories,
   locations,
+  models = [],
   initial,
   parent,
   cancelHref,
@@ -57,6 +58,7 @@ export function ItemForm({
   action: (prev: ItemFormState, form: FormData) => Promise<ItemFormState>;
   categories: Opt[];
   locations: Opt[];
+  models?: Opt[];
   initial: Record<string, string>;
   parent?: { tag: string; name: string } | null;
   cancelHref: string;
@@ -79,6 +81,18 @@ export function ItemForm({
         <Field label="Name" htmlFor="name">
           <Input id="name" name="name" required maxLength={120} defaultValue={v.name} placeholder="Nintendo Wii, motherboard, NAND flash IC…" autoFocus={!v.name} />
         </Field>
+        {models.length ? (
+          <Field label="Linked Model" htmlFor="modelId" hint="Optional. Its checklist and part list are used when testing and parting out.">
+            <Select id="modelId" name="modelId" defaultValue={v.modelId ?? ""}>
+              <option value="">None</option>
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Category" htmlFor="categoryId">
             <Select id="categoryId" name="categoryId" defaultValue={v.categoryId ?? ""}>
