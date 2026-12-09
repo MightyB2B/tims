@@ -29,6 +29,7 @@ export type AuditAction =
   | "session.revoked"
   | "invite.revoked"
   | "item.deleted"
+  | "location.moved"
   | "location.deleted"
   | "purchase.created"
   | "purchase.updated"

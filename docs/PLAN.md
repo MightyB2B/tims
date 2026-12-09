@@ -42,7 +42,7 @@ The test result is a separate field: Untested, Working, Partial or Dead. There's
 3. A failed Item can be marked *For parts* in one click.
 
 **Store**
-1. Locations can be nested to any depth.
+1. Locations are places that stay put (room, shelving unit, shelf, drawer, area) or boxes that move (box, bin, tote, bag). Boxes can sit anywhere, including the top level or inside another box, and anything can be moved with everything in it. Nesting stops at 12 levels.
 2. Every location and Item gets a QR label.
 3. To move things, scan a bin and then scan the Items going into it.
 
@@ -66,7 +66,7 @@ The test result is a separate field: Untested, Working, Partial or Dead. There's
 | PurchaseOrder | number, marketplace, seller, order_ref, url, ordered_at, shipping, fees, tax, status |
 | PurchaseLine | po_id, description, price, qty, received_qty, allocated_cost |
 | Shipment | po_id, carrier, tracking_number, status, eta, last_checked, events (JSON) |
-| Location | name, parent_id, code |
+| Location | name, kind, parent_id, code, layout (loose or rows), columns, sort, notes, photo_id |
 | TestTemplate / TestRun | steps; for each run: item_id, date, step results, result, notes |
 | Event | item_id, type, at, data. Drives the timeline and undo. |
 | Photo | owner type and id, file, caption |
@@ -91,7 +91,7 @@ The full design and its mapping to the OWASP Top 10:2025 are in [`SECURITY-DESIG
 2. **Default to cards.** Board, Gallery and List views are all available. List is for bulk edits.
 3. **Colour means status, nothing else:** green working, amber testing, red failed, blue in transit.
 4. **Show money as shapes,** such as bars and rings, with the exact figure beside them.
-5. **Make places look like places:** draw shelves and bins as grids with thumbnails of what's in them.
+5. **Make places look like places:** draw shelving as rows and everything else as loose cards, each with a photo or drawing and thumbnails of what's in it.
 6. **Build for the bench:** big tap targets, photo capture first, and one question per screen.
 
 ## Phases

@@ -1,16 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { QrCode, ScanLine, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, QrCode, ScanLine, Trash2 } from "lucide-react";
 import { ItemCard, ItemGrid } from "@/components/item-card";
+import { PlaceArt } from "@/components/place-art";
 import { Shelf } from "@/components/shelf";
-import { Alert, ButtonLink, Card, PageHead } from "@/components/ui";
-import { getLocationByCode, listItems, listLocations, locationPath } from "@/lib/inventory";
+import { Alert, Button, ButtonLink, Card, PageHead } from "@/components/ui";
+import { getLocationByCode, listItems, listLocations, locationLabel, locationPath } from "@/lib/inventory";
 import { LOCATION_KIND_LABEL, money } from "@/lib/labels";
+import { isBoxKind, subtreeIds } from "@/lib/location-rules";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 import { shelfBoxes } from "@/lib/shelves";
-import { createLocationAction, deleteLocationAction, updateLocationAction } from "../actions";
-import { LocationForm } from "../location-form";
+import { createLocationAction, deleteLocationAction, moveLocationAction, reorderLocationAction, updateLocationAction } from "../actions";
+import { LocationForm, MoveForm } from "../location-form";
+
+/** What people usually put inside each kind of place. */
+const INSIDE_KIND: Record<string, string> = { room: "shelving", shelving: "shelf" };
 
 export async function generateMetadata({ params }: PageProps<"/locations/[code]">) {
   return { title: (await params).code };
@@ -28,6 +33,11 @@ export default async function LocationPage({ params, searchParams }: PageProps<"
   const children = all.filter((l) => l.parentId === loc.id);
   const [boxes, here] = await Promise.all([shelfBoxes(all, children), listItems({ locationId: loc.id })]);
   const value = here.reduce((s, i) => s + i.costCents, 0);
+  const inside = new Set(subtreeIds(all, loc.id));
+  const byLabel = (ls: typeof all) => ls.map((l) => ({ id: l.id, label: locationLabel(all, l.id) })).sort((a, b) => a.label.localeCompare(b.label));
+  const moveTargets = byLabel(all.filter((l) => !inside.has(l.id)));
+  const siblings = all.filter((l) => l.parentId === loc.parentId);
+  const place = siblings.findIndex((l) => l.id === loc.id);
 
   return (
     <>
@@ -45,7 +55,19 @@ export default async function LocationPage({ params, searchParams }: PageProps<"
         ))}
       </nav>
       <PageHead
-        title={loc.name}
+        title={
+          <span className="flex items-center gap-3">
+            <span className="studio grid h-12 w-16 flex-none place-items-center overflow-hidden rounded-xl">
+              {loc.photoId ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`/photos/${loc.photoId}?s=t`} alt="" className="size-full object-cover" />
+              ) : (
+                <PlaceArt kind={loc.kind} className="w-14" />
+              )}
+            </span>
+            {loc.name}
+          </span>
+        }
         sub={`${LOCATION_KIND_LABEL[loc.kind]} · ${loc.code} · ${here.length} item${here.length === 1 ? "" : "s"} here · ${money(value)} at cost`}
         actions={
           <>
@@ -68,9 +90,22 @@ export default async function LocationPage({ params, searchParams }: PageProps<"
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid content-start gap-5">
+          {loc.photoId || loc.notes ? (
+            <Card>
+              <div className="flex flex-wrap items-start gap-4">
+                {loc.photoId ? (
+                  <a href={`/photos/${loc.photoId}`} target="_blank" rel="noreferrer" className="studio block w-full max-w-60 overflow-hidden rounded-xl">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/photos/${loc.photoId}?s=t`} alt={`Photo of ${loc.name}`} className="w-full object-cover" />
+                  </a>
+                ) : null}
+                {loc.notes ? <p className="min-w-48 flex-1 whitespace-pre-line text-[14px]">{loc.notes}</p> : null}
+              </div>
+            </Card>
+          ) : null}
           {children.length ? (
             <Card title="Inside" aside={`${children.length} ${children.length === 1 ? "place" : "places"}`}>
-              <Shelf boxes={boxes} columns={loc.columns} />
+              <Shelf boxes={boxes} layout={loc.layout} columns={loc.columns} />
             </Card>
           ) : null}
           <Card title="Stored here" aside={here.length ? money(value) : undefined}>
@@ -88,10 +123,34 @@ export default async function LocationPage({ params, searchParams }: PageProps<"
         {canEdit ? (
           <div className="grid content-start gap-4">
             <Card title={`Add inside ${loc.name}`}>
-              <LocationForm action={createLocationAction} parentId={loc.id} submitLabel="Add location" />
+              <LocationForm action={createLocationAction} parentId={loc.id} defaultKind={INSIDE_KIND[loc.kind] ?? "box"} submitLabel="Add location" />
             </Card>
             <Card title="Edit">
-              <LocationForm action={updateLocationAction.bind(null, loc.code)} initial={{ name: loc.name, kind: loc.kind, columns: loc.columns }} submitLabel="Save" />
+              <LocationForm
+                action={updateLocationAction.bind(null, loc.code)}
+                initial={{ name: loc.name, kind: loc.kind, layout: loc.layout, columns: loc.columns, notes: loc.notes, photo: loc.photoId }}
+                submitLabel="Save"
+              />
+            </Card>
+            <Card title={isBoxKind(loc.kind) ? "Move this box" : "Move"}>
+              <MoveForm action={moveLocationAction.bind(null, loc.code)} parents={moveTargets} current={loc.parentId} />
+              {siblings.length > 1 ? (
+                <div className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-[13px] text-mute">
+                  <span className="flex-1">
+                    Order: {place + 1} of {siblings.length}
+                  </span>
+                  <form action={reorderLocationAction.bind(null, loc.code, -1)}>
+                    <Button variant="ghost" disabled={place === 0} aria-label="Show earlier" title="Show earlier">
+                      <ArrowUp className="size-4" aria-hidden />
+                    </Button>
+                  </form>
+                  <form action={reorderLocationAction.bind(null, loc.code, 1)}>
+                    <Button variant="ghost" disabled={place === siblings.length - 1} aria-label="Show later" title="Show later">
+                      <ArrowDown className="size-4" aria-hidden />
+                    </Button>
+                  </form>
+                </div>
+              ) : null}
             </Card>
             {user.role === "owner" ? (
               <form action={deleteLocationAction.bind(null, loc.code)}>
