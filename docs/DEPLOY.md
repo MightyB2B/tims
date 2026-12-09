@@ -37,6 +37,11 @@ Internet ──443──▶ Caddy (automatic HTTPS) ──▶ tims (Next.js, por
    docker compose up -d
    ```
    Caddy gets a Let's Encrypt certificate the first time someone visits the domain.
+   Then create the Owner account:
+   ```bash
+   docker compose logs tims | grep setup
+   ```
+   Open the one-time setup link it prints, create the Owner, and turn on two-step sign-in.
 6. **Update it later:**
    ```bash
    git pull && docker compose up -d --build
@@ -44,8 +49,8 @@ Internet ──443──▶ Caddy (automatic HTTPS) ──▶ tims (Next.js, por
 
 ## Security
 
-- Every page requires a login. The first admin account comes from `.env`.
-- Secrets (the session secret and carrier API keys) only go in `.env`. That file is in `.gitignore` and must never be committed.
+- Every page requires a login. There is no default account. The Owner is created through the one-time setup link. See [`SECURITY-DESIGN.md`](SECURITY-DESIGN.md).
+- Secrets (the session secret, encryption key and carrier API keys) only go in `.env`. That file is in `.gitignore` and must never be committed.
 - Disable SSH password login and use SSH keys only.
 
 ## Backups

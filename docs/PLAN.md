@@ -70,7 +70,20 @@ The test result is a separate field: Untested, Working, Partial or Dead. There's
 | TestTemplate / TestRun | steps; for each run: item_id, date, step results, result, notes |
 | Event | item_id, type, at, data. Drives the timeline and undo. |
 | Photo | owner type and id, file, caption |
-| User | username, password hash. Logins are required because TIMS will be on the public internet. |
+| User | username, password hash (Argon2id), role (Owner, Editor or Viewer), two-step settings, passkeys, disabled flag |
+| Session / Invite | Server-side sessions; single-use invite and reset links |
+| AuditLog | who, what, when, IP address, for sign-ins, user changes, exports and deletions |
+
+## Login and users
+
+- **Accounts:** no public sign-up and no default password. The first start prints a one-time setup link for creating the Owner. Everyone else joins through an invite link that expires in 48 hours.
+- **Roles:** Owner (everything, including users and settings), Editor (changes inventory) and Viewer (read only).
+- **Passwords:** follow NIST SP 800-63B-4. The minimum is 15 characters, or 8 with two-step sign-in on. They're checked against an offline list of breached passwords and stored with Argon2id.
+- **Two-step sign-in:** TOTP with backup codes, and passkeys. Required for the Owner.
+- **Login screen:** one generic error message, rate limits that slow attackers down without locking accounts, and alerts on bursts of failures.
+- **Sessions:** HttpOnly `__Host-` cookies, rotated at sign-in, with a 24-hour idle limit and a 30-day maximum. Users can see their devices and sign out everywhere. Sensitive actions ask for the password again.
+
+The full design and its mapping to the OWASP Top 10:2025 are in [`SECURITY-DESIGN.md`](SECURITY-DESIGN.md).
 
 ## Design rules
 
@@ -83,7 +96,7 @@ The test result is a separate field: Untested, Working, Partial or Dead. There's
 
 ## Phases
 
-1. Items, locations, labels, login and Docker deployment
+1. Items, locations, labels, sign-in (two-step sign-in, passkeys, roles), security headers and Docker deployment
 2. Purchases, receiving, pipeline board and carrier tracking
 3. Testing and part-out
 4. Dashboard, phone scanning, selling and export

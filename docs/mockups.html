@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TIMS Plan</title>
-<meta name="claude:search" content="TIMS, a project plan for a visual, photo-first tech inventory system for second-hand electronics: purchase orders from marketplaces, carrier tracking for USPS, UPS and FedEx, receiving, testing checklists, storage locations and parting out systems into tracked sub-parts. It opens with mock-ups of the item page, a home dashboard, a kanban pipeline board, a drawn storage shelf and phone screens for testing and part-out, then covers design rules, data model, workflows, tech stack and build phases. Similar to an InvenTree alternative or a refurbisher's stock tracker.">
+<meta name="claude:search" content="TIMS, a project plan for a visual, photo-first tech inventory system for second-hand electronics: purchase orders from marketplaces, carrier tracking for USPS, UPS and FedEx, receiving, testing checklists, storage locations, secure login with roles and two-step sign-in, and parting out systems into tracked sub-parts. It opens with mock-ups of the item page, a home dashboard, a kanban pipeline board, a drawn storage shelf and phone screens for testing and part-out, then covers design rules, data model, workflows, tech stack and build phases. Similar to an InvenTree alternative or a refurbisher's stock tracker.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -199,6 +199,34 @@ p{margin:0 0 12px;max-width:68ch}
 .pick svg{width:62%}
 .pick .on{border-color:var(--acc)}
 .pick .on::after{content:"✓";position:absolute;top:5px;right:6px;width:16px;height:16px;border-radius:50%;background:var(--acc);color:light-dark(#fff,#062612);font-size:10px;display:grid;place-items:center;font-weight:700}
+/* login + security */
+.lg{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch}
+@media(max-width:1000px){.lg{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.lgside{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}}
+@media(max-width:640px){.lg{grid-template-columns:minmax(0,1fr)}.lgside{grid-template-columns:minmax(0,1fr)}}
+.lgart{border-radius:14px;background:var(--studio);border:1px solid var(--line);position:relative;min-height:340px;overflow:hidden;display:flex;flex-direction:column}
+.stackart{position:relative;flex:1}
+.stackart svg{position:absolute;height:auto;filter:drop-shadow(0 8px 10px rgba(0,0,0,.12))}
+.lgcap{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 16px;font-size:14px;color:var(--mute);border-top:1px solid var(--line);background:var(--win)}
+.lgcap b{color:var(--ink)}
+.lgform{border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:6px;background:var(--win)}
+.lgform h5{margin:0 0 8px;font-size:24px;letter-spacing:-.02em}
+.lgform label{font-size:13px;font-weight:550;margin-top:6px}
+.inp{border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px;background:var(--bg);display:flex;justify-content:space-between;gap:8px}
+.inp.pw{border-color:var(--red)}
+.eye{font-size:13px;color:var(--mute)}
+.err{font-size:13px;color:var(--red);margin:2px 0 6px}
+.btn{border-radius:10px;padding:12px;text-align:center;font-weight:600;font-size:15px}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.sec{border:1px solid var(--line);margin-top:4px}
+.lgside{display:grid;gap:16px;align-content:start}
+.otp{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:10px 0}
+.otp i{font-style:normal;border:1px solid var(--line);border-radius:9px;height:44px;display:grid;place-items:center;font-size:20px;font-weight:600;font-family:"Geist Mono",monospace}
+.otp i.cur{border-color:var(--acc);box-shadow:0 0 0 3px var(--accbg)}
+.ul{list-style:none;margin:0;padding:0;font-size:14px}
+.ul li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.ul li:last-child{border:0}
+.ul small{display:block;color:var(--mute);font-size:12px}
+.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:600;font-size:13px}
 /* sections */
 .sec{border-top:1px solid var(--line)}
 .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px)}
@@ -424,7 +452,51 @@ td:first-child{font-weight:550}
 </div>
 </div></section>
 
-<nav class="toc" aria-label="Sections"><a href="#look">Visual first</a><a href="#model">The idea</a><a href="#life">Lifecycle</a><a href="#flows">Workflows</a><a href="#data">Data model</a><a href="#screens">Screens</a><a href="#stack">Stack</a><a href="#phases">Phases</a><a href="#decide">Your calls</a></nav>
+<section class="band" style="padding-top:0"><div class="wrap">
+<div class="mtitle"><h3>Sign in: calm, private, hard to guess past</h3><span class="small">Invite-only · no public sign-up</span></div>
+<div class="lg">
+ <div class="lgart" aria-hidden="true">
+  <div class="stackart">
+   <svg viewBox="0 0 64 48" style="width:46%;left:6%;top:46%"><use href="#s-black"/></svg>
+   <svg viewBox="0 0 64 48" style="width:40%;left:44%;top:52%"><use href="#s-drive"/></svg>
+   <svg viewBox="0 0 64 48" style="width:42%;left:18%;top:18%"><use href="#s-console"/></svg>
+   <svg viewBox="0 0 64 48" style="width:26%;left:66%;top:14%"><use href="#s-hand"/></svg>
+   <svg viewBox="0 0 64 48" style="width:24%;left:58%;top:36%"><use href="#s-chip"/></svg>
+  </div>
+  <div class="lgcap"><span class="dot"></span><b>TIMS</b><span>Tech Inventory Management System</span></div>
+ </div>
+ <div class="lgform">
+  <h5>Sign in</h5>
+  <label for="lg-u">Username</label>
+  <div class="inp" id="lg-u">alex</div>
+  <label for="lg-p">Password</label>
+  <div class="inp pw" id="lg-p"><span>••••••••••••••••••</span><span class="eye">Show</span></div>
+  <div class="err" role="alert">Username or password is incorrect.</div>
+  <span class="btn pri">Sign in</span>
+  <span class="btn sec">Use a passkey</span>
+  <p class="hint" style="margin-top:4px">Forgot your password? Ask the owner for a reset link.</p>
+ </div>
+ <div class="lgside">
+  <div class="card">
+   <h4>Two-step check <span>after password</span></h4>
+   <p class="hint">Enter the 6-digit code from your authenticator app.</p>
+   <div class="otp"><i>4</i><i>8</i><i>1</i><i>0</i><i class="cur"></i><i></i></div>
+   <p class="hint">Lost your phone? Use a backup code.</p>
+  </div>
+  <div class="card">
+   <h4>Users <span>3</span></h4>
+   <ul class="ul">
+    <li><span class="av" style="background:#16a34a">A</span><span>alex<small>Passkey + TOTP</small></span><span class="pill ok">Owner</span></li>
+    <li><span class="av" style="background:#0ea5e9">J</span><span>jordan<small>TOTP</small></span><span class="pill tr">Editor</span></li>
+    <li><span class="av" style="background:#94a3b8">S</span><span>sam<small>Invite expires in 2 days</small></span><span class="pill neu">Viewer</span></li>
+   </ul>
+  </div>
+ </div>
+</div>
+<p class="small" style="margin-top:8px">Sample data. The error never says whether the username exists, and failed tries slow down rather than lock the account.</p>
+</div></section>
+
+<nav class="toc" aria-label="Sections"><a href="#look">Visual first</a><a href="#model">The idea</a><a href="#life">Lifecycle</a><a href="#flows">Workflows</a><a href="#data">Data model</a><a href="#screens">Screens</a><a href="#security">Security</a><a href="#stack">Stack</a><a href="#phases">Phases</a><a href="#decide">Your calls</a></nav>
 
 <section id="look" class="band sec"><div class="wrap">
 <h2>Visual first: the spreadsheet is the fallback, not the home</h2>
@@ -512,11 +584,39 @@ td:first-child{font-weight:550}
 </ul></div>
 </div></section>
 
+<section id="security" class="band sec"><div class="wrap">
+<h2>Login and users: built against the OWASP Top 10:2025</h2>
+<p>TIMS sits on the public internet, so it is closed by default: nothing is visible without signing in, there is no public sign-up, and each person gets only the access their role needs.</p>
+<div class="g3" style="margin-top:16px">
+<div class="box"><h3>Accounts and roles</h3><ul><li>First run prints a one-time setup link in the server log; the Owner account is created there. No default password exists.</li><li>New people join by single-use invite link that expires in 48 hours.</li><li><b>Owner</b>: everything, plus users and settings. <b>Editor</b>: change inventory. <b>Viewer</b>: look only.</li><li>Owner can disable a user or end their sessions at once.</li></ul></div>
+<div class="box"><h3>Passwords</h3><ul><li>Follows NIST SP 800-63B-4: at least 15 characters, or 8 once two-step sign-in is on. Up to 128.</li><li>No forced symbols or expiry. Paste and password managers allowed.</li><li>Checked against a bundled list of common and breached passwords, offline.</li><li>Stored with Argon2id.</li></ul></div>
+<div class="box"><h3>Two-step and passkeys</h3><ul><li>Authenticator app codes (TOTP) with 10 single-use backup codes.</li><li>Passkeys (Face ID, Touch ID, security keys) as a phishing-proof option.</li><li>Required for the Owner; optional, and nudged, for others.</li></ul></div>
+<div class="box"><h3>The login screen</h3><ul><li>One message for every failure: "Username or password is incorrect".</li><li>Rate limited per IP and per account; repeated failures add growing delays instead of locking the account, so no one can lock you out.</li><li>Owner gets an alert on bursts of failures.</li></ul></div>
+<div class="box"><h3>Sessions</h3><ul><li>Server-side sessions in a <code>__Host-</code> cookie: HttpOnly, Secure, SameSite=Lax.</li><li>New session ID at every sign-in and role change.</li><li>Sign out after 24 hours idle, 30 days at most.</li><li>Your devices listed with "sign out everywhere".</li><li>Changing passwords, users, 2FA or exporting data asks for your password again.</li></ul></div>
+<div class="box"><h3>Recovery</h3><ul><li>No email server needed: the Owner issues a one-time reset link.</li><li>If the Owner is locked out, a command on the server resets them: only someone with SSH access can run it.</li></ul></div>
+</div>
+<h3 style="margin-top:28px">Each Top 10 risk, and what TIMS does about it</h3>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Risk</th><th>What TIMS does</th></tr></thead>
+<tbody>
+<tr><td>A01 Broken Access Control</td><td>Deny by default. Every page, API route and server action checks the session and role on the server. Viewers cannot change anything. The server never fetches URLs a user typed (listing links are stored, not visited), which closes off SSRF.</td></tr>
+<tr><td>A02 Security Misconfiguration</td><td>No default accounts. Strict headers: CSP with nonces, HSTS, frame-ancestors none, nosniff, Referrer-Policy, camera allowed only on our own pages. Production errors show no stack traces. Container runs as a non-root user with a read-only filesystem except <code>/data</code>. Only ports 22, 80, 443 open.</td></tr>
+<tr><td>A03 Software Supply Chain Failures</td><td>Few dependencies, a committed lockfile and <code>npm ci</code>. Dependabot, CodeQL, secret scanning and push protection on the public repo. Base images pinned by digest. CI fails on known high-severity vulnerabilities.</td></tr>
+<tr><td>A04 Cryptographic Failures</td><td>HTTPS only. Argon2id for passwords. TOTP secrets encrypted at rest with a key from <code>.env</code>. Off-server backups encrypted with restic.</td></tr>
+<tr><td>A05 Injection</td><td>Drizzle parameterised queries only. Every input validated with Zod at the server boundary. React escaping, no raw HTML. Uploads: size-capped, type checked from the bytes, re-encoded with sharp (which also strips GPS data from photos), stored under random names.</td></tr>
+<tr><td>A06 Insecure Design</td><td>Invite-only, least-privilege roles, re-authentication for sensitive actions, rate limits on uploads and logins. A short threat model lives in the repo and is reviewed each phase.</td></tr>
+<tr><td>A07 Authentication Failures</td><td>The login, password, two-step and session rules above.</td></tr>
+<tr><td>A08 Software or Data Integrity Failures</td><td>Images built in CI from tagged commits. Fonts and scripts self-hosted, with no third-party CDNs at runtime. Database migrations reviewed before release. Backup restores tested.</td></tr>
+<tr><td>A09 Security Logging and Alerting Failures</td><td>Audit log of sign-ins, failures, role and user changes, exports and deletions, visible to the Owner. Logs never contain passwords, codes or session IDs. Alerts on failure bursts.</td></tr>
+<tr><td>A10 Mishandling of Exceptional Conditions</td><td>Fail closed: if a permission check errors, access is denied. Multi-step jobs (receiving, part-out) run in one database transaction, so a failure leaves nothing half-done. Timeouts on carrier calls. One generic error page.</td></tr>
+</tbody></table></div>
+</div></section>
+
 <section id="stack" class="band sec"><div class="wrap g2">
 <div>
 <h2>Stack: one web app, one database file</h2>
 <p>A single-user tool should be simple to run and back up. Everything lives in one SQLite file plus a photos folder; copying both is a full backup.</p>
-<p>It runs on an Ubuntu VPS with Docker Compose: one app container plus Caddy, which fetches HTTPS certificates on its own. That gives your phone the secure address its camera needs for scanning, from the bench or anywhere. Every page sits behind a login, since it is on the public internet. The code is public at github.com/MightyB2B/tims, so a new server is a clone and one command.</p>
+<p>It runs on an Ubuntu VPS with Docker Compose: one app container plus Caddy, which fetches HTTPS certificates on its own. That gives your phone the secure address its camera needs for scanning, from the bench or anywhere. Every page sits behind a login, since it is on the public internet; see Security above. The code is public at github.com/MightyB2B/tims, so a new server is a clone and one command.</p>
 </div>
 <div class="scroll"><table>
 <thead><tr><th>Layer</th><th>Choice</th></tr></thead>
@@ -531,7 +631,8 @@ td:first-child{font-weight:550}
 <tr><td>Labels</td><td>QR codes rendered to print-sized PDF</td></tr>
 <tr><td>Tracking</td><td>Free USPS, UPS and FedEx developer APIs, checked every few hours; without keys, a link to the carrier's own tracking page</td></tr>
 <tr><td>Deploy</td><td>Docker Compose and Caddy on Ubuntu 24.04; nightly SQLite backup copied off the server</td></tr>
-<tr><td>Access</td><td>Login required; secrets only in .env</td></tr>
+<tr><td>Auth</td><td>Better Auth: database sessions, TOTP, passkeys, rate limits; Argon2id hashing</td></tr>
+<tr><td>Validation</td><td>Zod on every server input</td></tr>
 </tbody></table></div>
 </div></section>
 
@@ -541,7 +642,7 @@ td:first-child{font-weight:550}
 <p>Each phase ends with something you use daily, so the design gets corrected by real parcels, not guesses.</p>
 </div>
 <div>
-<div class="ph"><span class="n">1</span><div><h3>Items, locations, labels</h3><p>App shell, photo capture, Item pages with the parts grid, gallery view, drawn shelves and bins, search, QR labels, login, Docker deploy to the VPS. You can start logging what's already on the shelves.</p></div></div>
+<div class="ph"><span class="n">1</span><div><h3>Items, locations, labels</h3><p>App shell, photo capture, Item pages with the parts grid, gallery view, drawn shelves and bins, search, QR labels, sign-in with two-step and passkeys, users and roles, security headers, Docker deploy to the VPS. You can start logging what's already on the shelves.</p></div></div>
 <div class="ph"><span class="n">2</span><div><h3>Purchases and receiving</h3><p>POs with marketplaces and sellers, the pipeline board, free USPS, UPS and FedEx tracking, receiving into Items, landed cost split.</p></div></div>
 <div class="ph"><span class="n">3</span><div><h3>Testing and part-out</h3><p>Templates, the testing queue, runs with photos, the part-out wizard with cost split.</p></div></div>
 <div class="ph"><span class="n">4</span><div><h3>Polish and selling</h3><p>Home dashboard, phone scanning, listings and profit roll-ups, CSV export.</p></div></div>
