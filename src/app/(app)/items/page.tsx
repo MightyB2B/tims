@@ -46,7 +46,7 @@ export default async function ItemsPage({ searchParams }: PageProps<"/items">) {
         <form action="/items" className="flex-1 basis-60">
           {view === "list" ? <input type="hidden" name="view" value="list" /> : null}
           {status ? <input type="hidden" name="status" value={status} /> : null}
-          <input name="q" defaultValue={q} placeholder="Filter by name, tag, part number…" aria-label="Filter items" className="min-h-11 w-full rounded-xl border border-line bg-bg px-3 outline-none focus:border-acc" />
+          <input name="q" defaultValue={q} placeholder="Filter by name, tag, part number…" aria-label="Filter items" className="h-11 w-full rounded-lg border border-line bg-bg px-3 outline-none focus:border-acc" />
         </form>
         <div className="flex overflow-hidden rounded-xl border border-line text-[13px]" role="group" aria-label="View">
           <Link href={href({ view: undefined })} className={cx("px-3 py-2.5", view === "gallery" ? "bg-panel text-ink" : "text-mute")} aria-current={view === "gallery"}>

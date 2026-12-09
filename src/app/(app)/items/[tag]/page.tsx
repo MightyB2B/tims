@@ -97,7 +97,7 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
               <Plus className="size-4" aria-hidden /> Add pulled part
             </ButtonLink>
             <form action={setStatusAction.bind(null, it.tag)} className="flex gap-2">
-              <select name="status" defaultValue={it.status} aria-label="Status" className="min-h-11 rounded-xl border border-line bg-bg px-3 text-[14px]">
+              <select name="status" defaultValue={it.status} aria-label="Status" className="h-11 rounded-lg border border-line bg-bg px-3 text-[14px]">
                 {Object.entries(STATUS).map(([k, s]) => (
                   <option key={k} value={k}>
                     {s.label}
