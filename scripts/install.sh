@@ -445,6 +445,9 @@ if [[ $MODE == native ]]; then
   install -d -o "$SVC_USER" -g "$SVC_USER" -m 700 "$NATIVE_HOME" "$DATA_DIR" "$NATIVE_HOME/cache"
   install -d -o root -g "$SVC_USER" -m 750 "$(dirname "$NATIVE_ENV")"
   # The code is root's; the tims group may only pass through to the built app.
+  # Nothing in the source may be writable by anyone but root (the running app/ is set up below).
+  find "$DIR" -path "$APP_DIR" -prune -o \( ! -user root -o ! -group root \) -exec chown -h root:root {} +
+  find "$DIR" -path "$APP_DIR" -prune -o ! -type l -perm /022 -exec chmod go-w {} +
   chgrp "$SVC_USER" "$DIR"
   chmod 750 "$DIR"
 fi

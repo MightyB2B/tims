@@ -146,7 +146,10 @@ jobs:
           test "$(sudo stat -c '%a %U' /var/lib/tims/data)" = "700 tims"
           test "$(sudo stat -c '%U' /opt/tims/app/server.js)" = root
           if sudo -u tims touch /opt/tims/app/x; then exit 1; fi
+          sudo stat -c '%a %U:%G %n' /opt/tims /opt/tims/.env.example /opt/tims/app
+          id tims
           if sudo -u tims touch /opt/tims/.env.example; then exit 1; fi
+          if sudo -u tims touch /opt/tims/x; then exit 1; fi
           sudo grep -qE '^TIMS_SESSION_SECRET=[0-9a-f]{64}$' /etc/tims/tims.env
           sudo grep '^TIMS_SESSION_SECRET=' /etc/tims/tims.env | sha256sum > secret.sha
           # The setup link was shown, works, and isn't in the install log.
