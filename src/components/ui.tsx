@@ -12,7 +12,7 @@ const BTN: Record<BtnVariant, string> = {
   ghost: "hover:bg-panel text-mute hover:text-ink",
   danger: "bg-redbg text-red hover:opacity-90",
 };
-const BTN_BASE = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-[15px] font-semibold transition disabled:opacity-50";
+const BTN_BASE = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-[15px] font-semibold transition disabled:opacity-50";
 
 export function Button({ variant = "primary", className, ...p }: ComponentProps<"button"> & { variant?: BtnVariant }) {
   return <button {...p} className={cx(BTN_BASE, BTN[variant], className)} />;
@@ -34,15 +34,17 @@ export function Field({ label, htmlFor, hint, children }: { label: string; htmlF
   );
 }
 
-const INPUT = "w-full rounded-xl border border-line bg-bg px-3 py-2.5 text-base outline-none transition focus:border-acc";
+// One field shape everywhere: 44 px tall single-line fields (a comfortable tap target), a modest
+// radius, and the same height for text, number, date and select fields so rows line up.
+const FIELD = "w-full rounded-lg border border-line bg-bg px-3 text-base outline-none transition focus:border-acc";
 export function Input({ className, ...p }: ComponentProps<"input">) {
-  return <input {...p} className={cx(INPUT, className)} />;
+  return <input {...p} className={cx(FIELD, "h-11", className)} />;
 }
 export function Select({ className, ...p }: ComponentProps<"select">) {
-  return <select {...p} className={cx(INPUT, "appearance-none", className)} />;
+  return <select {...p} className={cx(FIELD, "field-select h-11 appearance-none", className)} />;
 }
 export function Textarea({ className, ...p }: ComponentProps<"textarea">) {
-  return <textarea {...p} className={cx(INPUT, "min-h-24", className)} />;
+  return <textarea {...p} className={cx(FIELD, "min-h-24 py-2.5", className)} />;
 }
 
 export function Card({ title, aside, className, children }: { title?: ReactNode; aside?: ReactNode; className?: string; children: ReactNode }) {

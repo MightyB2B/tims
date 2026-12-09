@@ -105,11 +105,11 @@ export function PurchaseForm({
             {lines.map((l, i) => {
               const locked = (l.receivedQty ?? 0) > 0;
               return (
-                <fieldset key={l.key} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_9rem_4.5rem_6.5rem_auto] sm:items-end">
+                <fieldset key={l.key} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_4rem_6rem_2.75rem] sm:items-end">
                   <legend className="sr-only">Line {i + 1}</legend>
                   <input type="hidden" name="line_id" value={l.id} />
                   <Field label="Description" htmlFor={`d${l.key}`}>
-                    <Input id={`d${l.key}`} name="line_description" value={l.description} onChange={(e) => set(l.key, { description: e.target.value })} maxLength={120} placeholder="Nintendo Wii, white, no cables" />
+                    <Input id={`d${l.key}`} name="line_description" value={l.description} onChange={(e) => set(l.key, { description: e.target.value })} maxLength={120} placeholder="Nintendo Wii, white" />
                   </Field>
                   <Field label="Category" htmlFor={`c${l.key}`}>
                     <Select id={`c${l.key}`} name="line_category" value={l.categoryId} onChange={(e) => set(l.key, { categoryId: e.target.value })}>
@@ -129,7 +129,7 @@ export function PurchaseForm({
                   </Field>
                   <div className="flex items-center justify-between gap-2 sm:justify-end">
                     <span className="text-[12px] text-mute sm:hidden">Landed {money(Math.round(preview.perLine[i] ?? 0))} each</span>
-                    <Button type="button" variant="ghost" className="px-3" disabled={locked || lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove line ${i + 1}`} title={locked ? "Received lines can't be removed" : "Remove line"}>
+                    <Button type="button" variant="ghost" className="size-11 px-0" disabled={locked || lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove line ${i + 1}`} title={locked ? "Received lines can't be removed" : "Remove line"}>
                       <Trash2 className="size-4" aria-hidden />
                     </Button>
                   </div>
