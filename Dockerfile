@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # TIMS production image: build with the full toolchain, run with only what the server needs.
 
-ARG NODE_IMAGE=node:24.24.0-bookworm-slim
+ARG NODE_IMAGE=node:24.23.0-bookworm-slim
 
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
