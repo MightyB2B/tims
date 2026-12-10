@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "6038c123-4219-4751-b238-e4aa2619a448",
+  "id": "c4d9614f-ac4f-4ccb-b341-0a84f14be881",
   "prevId": "7abac837-7bf8-4931-94ae-853f4e0e0c74",
   "tables": {
     "account": {
@@ -673,14 +673,6 @@
           "autoincrement": false,
           "default": false
         },
-        "repair_part": {
-          "name": "repair_part",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
         "quantity": {
           "name": "quantity",
           "type": "integer",
@@ -958,6 +950,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "layout": {
+          "name": "layout",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'loose'"
+        },
         "columns": {
           "name": "columns",
           "type": "integer",
@@ -973,6 +973,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "photo_id": {
+          "name": "photo_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "created_at": {
           "name": "created_at",
@@ -1287,8 +1301,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "tool_id": {
-          "name": "tool_id",
+        "location_id": {
+          "name": "location_id",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -1346,10 +1360,10 @@
           ],
           "isUnique": false
         },
-        "photo_tool_idx": {
-          "name": "photo_tool_idx",
+        "photo_location_idx": {
+          "name": "photo_location_idx",
           "columns": [
-            "tool_id"
+            "location_id"
           ],
           "isUnique": false
         }
@@ -1368,12 +1382,12 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "photo_tool_id_tool_id_fk": {
-          "name": "photo_tool_id_tool_id_fk",
+        "photo_location_id_location_id_fk": {
+          "name": "photo_location_id_location_id_fk",
           "tableFrom": "photo",
-          "tableTo": "tool",
+          "tableTo": "location",
           "columnsFrom": [
-            "tool_id"
+            "location_id"
           ],
           "columnsTo": [
             "id"
@@ -1422,14 +1436,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'stock'"
         },
         "category_id": {
           "name": "category_id",
@@ -2133,188 +2139,6 @@
         "test_template_created_by_user_id_fk": {
           "name": "test_template_created_by_user_id_fk",
           "tableFrom": "test_template",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "tool": {
-      "name": "tool",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": true
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "brand": {
-          "name": "brand",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "serial": {
-          "name": "serial",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
-        "cost_cents": {
-          "name": "cost_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "acquired_at": {
-          "name": "acquired_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        },
-        "purchase_line_id": {
-          "name": "purchase_line_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "location_id": {
-          "name": "location_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "cover_photo_id": {
-          "name": "cover_photo_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "retired_at": {
-          "name": "retired_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "(cast(unixepoch('subsecond') * 1000 as integer))"
-        }
-      },
-      "indexes": {
-        "tool_code_uq": {
-          "name": "tool_code_uq",
-          "columns": [
-            "code"
-          ],
-          "isUnique": true
-        },
-        "tool_purchase_line_idx": {
-          "name": "tool_purchase_line_idx",
-          "columns": [
-            "purchase_line_id"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "tool_purchase_line_id_purchase_line_id_fk": {
-          "name": "tool_purchase_line_id_purchase_line_id_fk",
-          "tableFrom": "tool",
-          "tableTo": "purchase_line",
-          "columnsFrom": [
-            "purchase_line_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "tool_location_id_location_id_fk": {
-          "name": "tool_location_id_location_id_fk",
-          "tableFrom": "tool",
-          "tableTo": "location",
-          "columnsFrom": [
-            "location_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "tool_created_by_user_id_fk": {
-          "name": "tool_created_by_user_id_fk",
-          "tableFrom": "tool",
           "tableTo": "user",
           "columnsFrom": [
             "created_by"

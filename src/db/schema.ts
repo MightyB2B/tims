@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
+import { LOCATION_KINDS, LOCATION_LAYOUTS } from "../lib/location-kinds";
 
 const ts = (name: string) => integer(name, { mode: "timestamp_ms" });
 const bool = (name: string) => integer(name, { mode: "boolean" });
@@ -140,7 +141,7 @@ export const ITEM_STATUSES = [
 ] as const;
 export const TEST_RESULTS = ["untested", "working", "partial", "dead"] as const;
 export const ART_KINDS = ["console", "console_dark", "handheld", "laptop", "board", "drive", "psu", "chip", "module", "shell", "box", "tool", "phone", "tablet"] as const;
-export const LOCATION_KINDS = ["room", "shelf", "bin", "box", "other"] as const;
+export { BOX_KINDS, LOCATION_KINDS, LOCATION_LAYOUTS, PLACE_KINDS } from "../lib/location-kinds";
 
 /** A test checklist. steps is JSON: { q: string; hint?: string }[]. */
 export const testTemplate = sqliteTable("test_template", {
@@ -192,8 +193,12 @@ export const location = sqliteTable(
     name: text("name").notNull(),
     kind: text("kind", { enum: LOCATION_KINDS }).notNull().default("other"),
     parentId: integer("parent_id").references((): AnySQLiteColumn => location.id, { onDelete: "restrict" }),
-    columns: integer("columns").notNull().default(4), // how children are drawn as a grid
+    layout: text("layout", { enum: LOCATION_LAYOUTS }).notNull().default("loose"),
+    columns: integer("columns").notNull().default(4), // boxes to a row when layout is "rows"
     sort: integer("sort").notNull().default(0),
+    notes: text("notes"),
+    photoId: text("photo_id"), // what the place or box looks like
+
     createdAt: ts("created_at").notNull().default(now),
   },
   (t) => [index("location_parent_idx").on(t.parentId)],
@@ -253,6 +258,7 @@ export const photo = sqliteTable(
   {
     id: text("id").primaryKey(), // random UUID, also the file name
     itemId: integer("item_id").references(() => item.id, { onDelete: "cascade" }),
+    locationId: integer("location_id").references(() => location.id, { onDelete: "cascade" }),
     toolId: integer("tool_id").references((): AnySQLiteColumn => tool.id, { onDelete: "cascade" }),
     /** Intake photos: the device's condition when it was dropped off. */
     ticketId: integer("ticket_id").references((): AnySQLiteColumn => repairTicket.id, { onDelete: "cascade" }),
@@ -265,7 +271,7 @@ export const photo = sqliteTable(
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().default(now),
   },
-  (t) => [index("photo_item_idx").on(t.itemId), index("photo_tool_idx").on(t.toolId), index("photo_ticket_idx").on(t.ticketId), index("photo_expense_idx").on(t.expenseId)],
+  (t) => [index("photo_item_idx").on(t.itemId), index("photo_location_idx").on(t.locationId), index("photo_tool_idx").on(t.toolId), index("photo_ticket_idx").on(t.ticketId), index("photo_expense_idx").on(t.expenseId)],
 );
 
 /** Item history: drives the timeline and, later, undo. */

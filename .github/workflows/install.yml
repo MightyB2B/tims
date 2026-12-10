@@ -1,8 +1,9 @@
 name: Installer
 
-# Runs scripts/install.sh for real on a fresh Ubuntu 24.04 machine: a new install, then a second
-# run as an upgrade. Uses the domain "localhost", so Caddy serves HTTPS with its own local
-# certificate instead of asking Let's Encrypt.
+# Runs scripts/install.sh for real on fresh Ubuntu 24.04 machines, in both modes (Docker, and
+# native under systemd as the "tims" user): a new install, then a second run as an upgrade. Uses
+# the domain "localhost", so Caddy serves HTTPS with its own local certificate instead of asking
+# Let's Encrypt.
 on:
   pull_request:
     paths:
@@ -34,7 +35,7 @@ jobs:
           persist-credentials: false
       - run: shellcheck --severity=style scripts/install.sh
 
-  install:
+  install-docker:
     runs-on: ubuntu-24.04
     needs: shellcheck
     timeout-minutes: 30
@@ -51,7 +52,7 @@ jobs:
 
       - name: First run (new install)
         run: |
-          sudo bash scripts/install.sh --yes --domain localhost --repo "$GITHUB_WORKSPACE" --ref ci-install \
+          sudo bash scripts/install.sh --yes --mode docker --domain localhost --repo "$GITHUB_WORKSPACE" --ref ci-install \
             --skip-firewall --skip-updates | tee first.txt
 
       - name: Check the new install
@@ -66,7 +67,7 @@ jobs:
           test -n "$link"
           test "$(curl -sk -o /dev/null -w '%{http_code}' "${link%%#*}")" = 200
           # ...but it never reached the install log.
-          ! sudo grep -q 'welcome#' /var/log/tims-install.log
+          if sudo grep -q 'welcome#' /var/log/tims-install.log; then exit 1; fi
           # Settings and data are private.
           test "$(sudo stat -c '%a' /opt/tims/.env)" = 600
           test "$(sudo stat -c '%a %u' /opt/tims/data)" = "700 1000"
@@ -93,6 +94,11 @@ jobs:
           grep -q 'upgrades it and keeps your settings' second.txt
           grep -q 'Kept the existing session secret' second.txt
           grep -q 'TIMS is upgraded' second.txt
+          # Still no Owner, so it shows a fresh setup link (not the first run's, which may have expired).
+          first=$(grep -oE 'https://localhost/welcome#[A-Za-z0-9_-]+' first.txt | tail -n1)
+          second=$(grep -oE 'https://localhost/welcome#[A-Za-z0-9_-]+' second.txt | tail -n1)
+          test -n "$second" && test "$second" != "$first"
+          if sudo grep -q 'welcome#' /var/log/tims-install.log; then exit 1; fi
           sudo grep '^TIMS_SESSION_SECRET=' /opt/tims/.env | sha256sum -c secret.sha
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/login)" = 200
           test -z "$(sudo find /opt/tims/data -not -user 1000)"
@@ -102,3 +108,87 @@ jobs:
         run: |
           sudo tail -n 120 /var/log/tims-install.log || true
           cd /opt/tims && sudo docker compose ps && sudo docker compose logs --tail 80 || true
+
+  install-native:
+    runs-on: ubuntu-24.04
+    needs: shellcheck
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Make the checked-out code installable as a branch
+        run: |
+          git checkout -q -b ci-install
+          sudo git config --system --add safe.directory "$GITHUB_WORKSPACE"
+          sudo git config --system --add safe.directory "$GITHUB_WORKSPACE/.git"
+
+      - name: First run (new native install)
+        run: |
+          sudo bash scripts/install.sh --yes --mode native --domain localhost --repo "$GITHUB_WORKSPACE" --ref ci-install \
+            --skip-firewall --skip-updates | tee first.txt
+
+      - name: Check it runs as its own user, locked down
+        run: |
+          set -x
+          systemctl is-active tims caddy
+          # The process really runs as tims, and tims can't log in.
+          pid=$(systemctl show -p MainPID --value tims)
+          test "$(ps -o user= -p "$pid")" = tims
+          test "$(getent passwd tims | cut -d: -f7)" = /usr/sbin/nologin
+          sudo passwd -S tims | awk '{print $2}' | grep -qx L
+          # TIMS listens on localhost only; Caddy is the way in.
+          ss -Hltn 'sport = :3000' | awk '{print $4}' | grep -qx '127.0.0.1:3000'
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/login)" = 200
+          curl -s -o /dev/null -w '%{redirect_url}\n' http://localhost/login | grep -q '^https://localhost/login'
+          # Settings: root writes, tims reads. Data: tims only. Code: tims can read, not change.
+          test "$(sudo stat -c '%a %U %G' /etc/tims/tims.env)" = "640 root tims"
+          test "$(sudo stat -c '%a %U' /var/lib/tims/data)" = "700 tims"
+          test "$(sudo stat -c '%U' /opt/tims-app/server.js)" = root
+          if sudo -u tims touch /opt/tims-app/x; then exit 1; fi
+          sudo stat -c '%a %U:%G %n' /opt/tims /opt/tims/.env.example /opt/tims-app
+          id tims
+          if sudo -u tims cat /opt/tims/.env.example; then exit 1; fi
+          if sudo -u tims touch /opt/tims/x; then exit 1; fi
+          sudo grep -qE '^TIMS_SESSION_SECRET=[0-9a-f]{64}$' /etc/tims/tims.env
+          sudo grep '^TIMS_SESSION_SECRET=' /etc/tims/tims.env | sha256sum > secret.sha
+          # The setup link was shown, works, and isn't in the install log.
+          link=$(grep -oE 'https://localhost/welcome#[A-Za-z0-9_-]+' first.txt | tail -n1)
+          test -n "$link"
+          test "$(curl -sk -o /dev/null -w '%{http_code}' "${link%%#*}")" = 200
+          if sudo grep -q 'welcome#' /var/log/tims-install.log; then exit 1; fi
+          # The recovery helper runs as tims with TIMS's settings and reaches the database.
+          out=$(sudo tims-reset-link nobody 2>&1 || true)
+          echo "$out" | grep -q 'No user named nobody'
+          systemd-analyze security tims --no-pager | tail -n 1
+
+      - name: Backup job
+        run: |
+          set -x
+          sudo /usr/local/sbin/tims-backup
+          sudo sh -c 'gzip -dc /var/backups/tims/tims-*.db.gz > /tmp/restore.db'
+          sudo sqlite3 /tmp/restore.db 'PRAGMA integrity_check;' | grep -qx ok
+          test -z "$(sudo find /var/lib/tims -not -user tims)"
+
+      - name: Second run (upgrade)
+        run: |
+          sudo bash scripts/install.sh --yes --repo "$GITHUB_WORKSPACE" --ref ci-install \
+            --skip-firewall --skip-updates | tee second.txt
+          grep -q 'already installed (native mode)' second.txt
+          grep -q 'Kept the existing session secret' second.txt
+          grep -q 'TIMS is upgraded' second.txt
+          first=$(grep -oE 'https://localhost/welcome#[A-Za-z0-9_-]+' first.txt | tail -n1)
+          second=$(grep -oE 'https://localhost/welcome#[A-Za-z0-9_-]+' second.txt | tail -n1)
+          test -n "$second" && test "$second" != "$first"
+          sudo grep '^TIMS_SESSION_SECRET=' /etc/tims/tims.env | sha256sum -c secret.sha
+          test "$(ps -o user= -p "$(systemctl show -p MainPID --value tims)")" = tims
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/login)" = 200
+          test -z "$(sudo find /var/lib/tims -not -user tims)"
+          # Asking for the other mode on a native install is refused, not half-done.
+          if sudo bash scripts/install.sh --yes --mode docker --skip-firewall --skip-updates; then exit 1; fi
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sudo tail -n 120 /var/log/tims-install.log || true
+          sudo journalctl -u tims -u caddy -n 80 --no-pager || true

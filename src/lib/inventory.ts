@@ -42,12 +42,8 @@ export function nextTicketCode() {
   return `RT-${String(nextNumber("ticket")).padStart(4, "0")}`;
 }
 
-export const TAG_RE = /^[A-Z0-9]{1,12}-\d{1,9}$/;
-export const LOC_RE = /^L-\d{1,9}$/;
-export const PO_RE = /^PO-\d{1,9}$/;
-export const TOOL_RE = /^TL-\d{1,9}$/;
-export const CUSTOMER_RE = /^CU-\d{1,9}$/;
-export const TICKET_RE = /^RT-\d{1,9}$/;
+import { LOC_RE, TAG_RE } from "@/lib/short-link";
+export { CUSTOMER_RE, LOC_RE, PO_RE, TAG_RE, TICKET_RE, TOOL_RE } from "@/lib/short-link";
 
 /* ───────── reads ───────── */
 

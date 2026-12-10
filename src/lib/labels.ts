@@ -47,7 +47,17 @@ export const TEST: Record<string, { label: string; tone: Tone }> = {
   dead: { label: "Dead", tone: "bad" },
 };
 
-export const LOCATION_KIND_LABEL: Record<string, string> = { room: "Room", shelf: "Shelf", bin: "Bin", box: "Box", other: "Place" };
+export const LOCATION_KIND_LABEL: Record<string, string> = {
+  room: "Room",
+  shelving: "Shelving unit",
+  shelf: "Shelf",
+  drawer: "Drawer",
+  other: "Area",
+  box: "Box",
+  bin: "Bin",
+  tote: "Tote",
+  bag: "Bag",
+};
 
 export { money, parseMoney } from "./money";
 

@@ -10,7 +10,7 @@ Internet ──443──▶ Caddy (automatic HTTPS) ──▶ tims (Next.js, por
                                     ./data/photos/   (images)
 ```
 
-- Everything runs in two containers, `caddy` and `tims`.
+- By default everything runs in two containers, `caddy` and `tims`. The installer's [native mode](#native-mode-no-docker) runs the same two without Docker instead.
 - The `tims` container runs as a non-root user (uid 1000) with a read-only filesystem, no Linux capabilities and no privilege escalation. Only Caddy can reach it.
 - Everything you'd need to back up is in `./data`.
 - A small VPS is enough: 1 vCPU, 1 GB RAM and Ubuntu 24.04 LTS.
@@ -47,7 +47,40 @@ The link is shown on screen but kept out of the install log (`/var/log/tims-inst
 
 **Without questions**, for scripts: `sudo bash install.sh --yes --domain tims.example.com`. See `--help` for the rest, such as `--dir`, `--ref` (a branch or tag) and `--skip-firewall`.
 
-Every change to the installer is tested on a fresh Ubuntu 24.04 machine in CI: a new install, the backup, and an upgrade.
+Every change to the installer is tested on fresh Ubuntu 24.04 machines in CI, in both modes: a new install, the backup, and an upgrade.
+
+### Native mode (no Docker)
+
+For bare-metal servers, or anywhere you'd rather not run Docker, the installer can run TIMS straight on the server. Pick option 2 when it asks how TIMS runs, or pass `--mode native`:
+
+```bash
+sudo bash install.sh --mode native
+```
+
+What's different from the Docker mode:
+
+- Node.js 24 comes from NodeSource's apt repository and Caddy from Caddy's own apt repository, both with signed keys. Both get updates through `apt`.
+- TIMS runs under systemd (`tims.service`) as its own `tims` system user, which has no password and no login shell.
+- The service is sandboxed: read-only system, no Linux capabilities, no privilege escalation, private `/tmp`, and TIMS listens on `127.0.0.1:3000` only, so Caddy is the only way in.
+
+| What | Where | Who |
+|---|---|---|
+| Source code | `/opt/tims` | root only |
+| Built app | `/opt/tims-app` | root owns it; `tims` can read it but not change it |
+| Settings | `/etc/tims/tims.env` | root can change it; `tims` can read it |
+| Database and photos | `/var/lib/tims/data` | only `tims` |
+| Caddy settings | `/etc/caddy/Caddyfile` | written by the installer; an existing one is saved as `Caddyfile.before-tims` |
+
+Commands in native mode:
+
+```bash
+sudo bash /opt/tims/scripts/install.sh   # upgrade
+journalctl -u tims -f                    # logs
+sudo systemctl restart tims              # restart
+sudo tims-reset-link <username>          # locked out (add --reset-two-step if needed)
+```
+
+An upgrade keeps the mode it finds. Switching between Docker and native isn't automatic: back up, remove the old install, and install again, then restore `tims.db` and `photos/` into the new data folder.
 
 ## Steps by hand
 
@@ -109,7 +142,7 @@ The server needs outbound HTTPS to `apis.usps.com`, `onlinetools.ups.com` and `a
   ```bash
   docker compose exec tims node scripts/reset-link.mjs <username>
   ```
-  If they also lost their phone and their backup codes, add `--reset-two-step` to remove their authenticator too. Every use is written to the audit log.
+  In native mode, run `sudo tims-reset-link <username>` instead. If they also lost their phone and their backup codes, add `--reset-two-step` to remove their authenticator too. Every use is written to the audit log.
 
 ## Backups
 

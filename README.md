@@ -38,7 +38,7 @@ less install.sh        # it runs as root: read it first
 sudo bash install.sh   # asks for the domain, sets everything up, prints the Owner setup link
 ```
 
-It installs Docker, the firewall, swap on small servers, security updates and nightly backups, then builds and starts TIMS behind Caddy with HTTPS. Run it again to upgrade.
+It installs Docker, the firewall, swap on small servers, security updates and nightly backups, then builds and starts TIMS behind Caddy with HTTPS. Run it again to upgrade. On bare metal, or without Docker, add `--mode native` to run TIMS under systemd as its own `tims` user.
 
 [`docs/DEPLOY.md`](docs/DEPLOY.md) has what it does step by step, the manual install, backups, account recovery and local development.
 

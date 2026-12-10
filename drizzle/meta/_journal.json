@@ -33,22 +33,15 @@
     {
       "idx": 4,
       "version": "6",
-      "when": 1796864615351,
-      "tag": "0004_purchase_kinds",
+      "when": 1796851178101,
+      "tag": "0004_locations",
       "breakpoints": true
     },
     {
       "idx": 5,
       "version": "6",
-      "when": 1796865394042,
-      "tag": "0005_storefront",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "6",
-      "when": 1796866469722,
-      "tag": "0006_budget",
+      "when": 1796868314213,
+      "tag": "0005_phase5",
       "breakpoints": true
     }
   ]

@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Art } from "@/components/art";
+import { PlaceArt } from "@/components/place-art";
 import { Shelf } from "@/components/shelf";
 import { Card, Empty, PageHead } from "@/components/ui";
-import { listLocations } from "@/lib/inventory";
+import { listLocations, locationLabel } from "@/lib/inventory";
 import { LOCATION_KIND_LABEL } from "@/lib/labels";
+import { isBoxKind } from "@/lib/location-rules";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 import { shelfBoxes } from "@/lib/shelves";
@@ -16,37 +17,51 @@ export default async function LocationsPage() {
   const user = await requireUser();
   const all = await listLocations();
   const tops = all.filter((l) => !l.parentId);
-  const sections = await Promise.all(
-    tops.map(async (t) => ({ t, boxes: await shelfBoxes(all, all.filter((c) => c.parentId === t.id)) })),
-  );
+  const places = tops.filter((l) => !isBoxKind(l.kind));
+  const looseBoxes = tops.filter((l) => isBoxKind(l.kind));
+  const [sections, loose] = await Promise.all([
+    Promise.all(places.map(async (t) => ({ t, boxes: await shelfBoxes(all, all.filter((c) => c.parentId === t.id)) }))),
+    shelfBoxes(all, looseBoxes),
+  ]);
+  const parents = all.map((l) => ({ id: l.id, label: locationLabel(all, l.id) })).sort((a, b) => a.label.localeCompare(b.label));
 
   return (
     <>
-      <PageHead title="Locations" sub="Rooms, shelves, bins and boxes, drawn the way they stand." />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <PageHead title="Locations" sub="Places that stay put, and boxes that can go anywhere." />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="grid content-start gap-5">
-          {sections.length === 0 ? (
-            <Empty art={<Art kind="box" className="w-24" />} title="No locations yet">
-              Start with a room, like Garage. Then add shelves inside it, and bins inside those.
+          {tops.length === 0 ? (
+            <Empty art={<PlaceArt kind="shelving" className="w-24" />} title="No locations yet">
+              Add a box and start filling it, or start with a room like Garage and put shelving and boxes inside it.
             </Empty>
           ) : null}
           {sections.map(({ t, boxes }) => (
             <Card
               key={t.id}
               title={
-                <Link href={`/locations/${t.code}`} className="hover:underline">
+                <Link href={`/locations/${t.code}`} className="inline-flex items-center gap-2 hover:underline">
+                  <PlaceArt kind={t.kind} className="w-7" />
                   {t.name}
                 </Link>
               }
               aside={`${LOCATION_KIND_LABEL[t.kind]} · ${t.code}`}
             >
-              {boxes.length ? <Shelf boxes={boxes} columns={t.columns} /> : <p className="text-[14px] text-mute">Nothing inside yet. Open it to add shelves or bins.</p>}
+              {boxes.length ? (
+                <Shelf boxes={boxes} layout={t.layout} columns={t.columns} />
+              ) : (
+                <p className="text-[14px] text-mute">Nothing inside yet. Open it to add shelves or boxes.</p>
+              )}
             </Card>
           ))}
+          {loose.length ? (
+            <Card title="Boxes not inside anything" aside={`${loose.length}`}>
+              <Shelf boxes={loose} layout="loose" columns={4} />
+            </Card>
+          ) : null}
         </div>
         {hasRole(user.role, "editor") ? (
-          <Card title="Add a room or area" className="h-fit">
-            <LocationForm action={createLocationAction} submitLabel="Add location" />
+          <Card title="Add a location" className="h-fit">
+            <LocationForm action={createLocationAction} parents={parents} defaultKind="box" submitLabel="Add location" />
           </Card>
         ) : null}
       </div>
