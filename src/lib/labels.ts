@@ -101,3 +101,26 @@ export const SHIP_STATUS: Record<string, { label: string; tone: Tone }> = {
   delivered: { label: "Delivered", tone: "ok" },
   exception: { label: "Problem", tone: "bad" },
 };
+
+/** Budget spending buckets: purchase line kinds and expense categories together. */
+export const BUCKET: Record<string, string> = {
+  stock: "Stock to resell",
+  part: "Repair parts",
+  tool: "Tools and equipment",
+  supply: "Supplies",
+  rent: "Rent and utilities",
+  software: "Software and subscriptions",
+  shipping: "Shipping supplies",
+  fees: "Marketplace and payment fees",
+  other: "Other",
+};
+export const EXPENSE_CATEGORY: Record<string, string> = {
+  rent: "Rent and utilities",
+  software: "Software and subscriptions",
+  shipping: "Shipping supplies",
+  fees: "Marketplace and payment fees",
+  tool: "Tools",
+  other: "Other",
+};
+export const EXPENSE_METHOD: Record<string, string> = { card: "Card", cash: "Cash", bank: "Bank transfer", other: "Other" };
+export const INCOME_SOURCE: Record<string, string> = { resale: "Resale", repair: "Repairs" };

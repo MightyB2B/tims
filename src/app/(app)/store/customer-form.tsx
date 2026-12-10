@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Alert, Button, ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { CONTACT_PREF } from "@/lib/labels";
+import { formKey } from "@/components/form-key";
 import type { FormState } from "./actions";
 
 /** Add or edit a customer. Phone or email is required, so you can tell them it's ready. */
@@ -21,8 +22,9 @@ export function CustomerForm({
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const v = { ...initial, ...(state?.fields ?? {}) };
+  // Remounted after each answer, so selects show the values sent back (a form reset would restore their first value).
   return (
-    <form action={formAction} className="grid gap-4">
+    <form key={formKey(state)} action={formAction} className="grid gap-4">
       <Field label="Name" htmlFor="c-name">
         <Input id="c-name" name="name" required maxLength={120} defaultValue={v.name} autoComplete="off" autoFocus={!v.name} />
       </Field>

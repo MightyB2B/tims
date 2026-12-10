@@ -2,9 +2,9 @@ import "server-only";
 import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { contains } from "@/db/contains";
-import { category, customer, device, location, model, repairTicket, shipment, testTemplate } from "@/db/schema";
+import { category, customer, device, expense, location, model, repairTicket, shipment, testTemplate } from "@/db/schema";
 import { listItems } from "@/lib/inventory";
-import { DEVICE_KIND, LOCATION_KIND_LABEL, MARKETPLACE, PO_STATUS, STATUS, TICKET_STATUS } from "@/lib/labels";
+import { DEVICE_KIND, EXPENSE_CATEGORY, LOCATION_KIND_LABEL, money, MARKETPLACE, PO_STATUS, STATUS, TICKET_STATUS } from "@/lib/labels";
 import { phoneDigits } from "@/lib/repairs";
 import { listPurchases } from "@/lib/purchasing";
 import { listTools } from "@/lib/tools";
@@ -19,7 +19,7 @@ const same = (a: string | null | undefined, b: string) => !!a && a.trim().toUppe
 const line = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 
 /** Customers by name, email, code or phone digits. Contact details show only to Owners and Editors; deleted customers never match. */
-async function customers(text: string, code: string | null, limit: number, canSeeContact: boolean): Promise<Ranked[]> {
+async function customers(text: string, code: string | null, limit: number, isEditor: boolean): Promise<Ranked[]> {
   const digits = phoneDigits(text);
   const rows = await db
     .select()
@@ -31,7 +31,7 @@ async function customers(text: string, code: string | null, limit: number, canSe
     kind: "customer",
     href: `/store/customers/${c.code}`,
     title: c.name,
-    sub: line(c.code, canSeeContact && (c.phone ?? c.email)),
+    sub: line(c.code, isEditor && (c.phone ?? c.email)),
     art: "phone",
     photo: null,
     exact: c.code === code || (!!digits && digits.length >= 7 && c.phoneDigits === digits) || same(c.email, text),
@@ -74,6 +74,20 @@ async function devices(text: string, limit: number): Promise<Ranked[]> {
     art: DEVICE_KIND[d.kind]?.art ?? "box",
     photo: null,
     exact: same(d.serial, text) || same(d.imei, text.replace(/\s/g, "")),
+  }));
+}
+
+/** Expenses by vendor or description. The Budget is for Owners and Editors, so Viewers never get these. */
+async function expenses(text: string, limit: number): Promise<Ranked[]> {
+  const rows = await db.select().from(expense).where(or(contains(expense.vendor, text), contains(expense.description, text))).orderBy(desc(expense.spentAt)).limit(limit);
+  return rows.map((e) => ({
+    kind: "expense",
+    href: `/budget/expenses/${e.id}`,
+    title: e.vendor,
+    sub: line(money(e.amountCents), e.description, EXPENSE_CATEGORY[e.category], e.spentAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })),
+    art: "box",
+    photo: null,
+    exact: false,
   }));
 }
 
@@ -166,7 +180,7 @@ async function checklists(text: string, limit: number): Promise<Ranked[]> {
  * Searches every kind of record, or just one when the text starts with a prefix such as "po:".
  * Groups that hold an exact match (a code, serial, order or tracking number) come first, with that match at the top.
  */
-export async function search(raw: string, perKind = 5, canSeeContact = false): Promise<SearchGroup[]> {
+export async function search(raw: string, perKind = 5, isEditor = false): Promise<SearchGroup[]> {
   const { kind, text } = parseQuery(raw);
   if (!text) return [];
   const limit = kind ? 20 : perKind;
@@ -176,8 +190,9 @@ export async function search(raw: string, perKind = 5, canSeeContact = false): P
 
   const runs: Record<SearchKind, () => Promise<Ranked[]>> = {
     ticket: () => tickets(text, codeFor("ticket"), limit),
-    customer: () => customers(text, codeFor("customer"), limit, canSeeContact),
+    customer: () => customers(text, codeFor("customer"), limit, isEditor),
     device: () => devices(text, limit),
+    expense: () => (isEditor ? expenses(text, limit) : Promise.resolve([])),
     item: () => items(text, codeFor("item"), limit),
     purchase: () => purchases(text, codeFor("purchase"), limit),
     tool: () => tools(text, codeFor("tool"), limit),

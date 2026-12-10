@@ -1,6 +1,6 @@
 /** Pure helpers for search: reading what was typed. No database access, so they're unit tested. */
 
-export const SEARCH_KINDS = ["ticket", "customer", "device", "item", "purchase", "tool", "location", "model", "checklist"] as const;
+export const SEARCH_KINDS = ["ticket", "customer", "device", "item", "purchase", "tool", "expense", "location", "model", "checklist"] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 export const SEARCH_LABEL: Record<SearchKind, string> = {
@@ -10,6 +10,7 @@ export const SEARCH_LABEL: Record<SearchKind, string> = {
   item: "Items",
   purchase: "Purchases",
   tool: "Tools",
+  expense: "Expenses",
   location: "Locations",
   model: "Models",
   checklist: "Checklists",
@@ -33,6 +34,8 @@ export const PREFIXES: Record<string, SearchKind> = {
   t: "ticket",
   rt: "ticket",
   d: "device",
+  e: "expense",
+  ex: "expense",
 };
 
 export const MAX_QUERY = 80;

@@ -43,6 +43,13 @@
       "when": 1796865394042,
       "tag": "0005_storefront",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796866469722,
+      "tag": "0006_budget",
+      "breakpoints": true
     }
   ]
 }

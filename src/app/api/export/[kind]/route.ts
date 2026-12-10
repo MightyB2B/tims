@@ -4,8 +4,26 @@ import { audit } from "@/lib/audit";
 import { csvMoney, itemProfit, toCsv } from "@/lib/selling";
 import { hasRole } from "@/lib/roles";
 import { getCurrentUser } from "@/lib/session";
+import { loadLedger } from "@/lib/budget";
+import { filterRows, PERIODS, periodRange, type Period } from "@/lib/budget-rules";
+import { BUCKET, INCOME_SOURCE } from "@/lib/labels";
 
-const KINDS = ["items", "purchases", "sales", "customers"] as const;
+/** The Budget ledger for the period and filter in the URL, the same rows the ledger page shows. */
+async function ledgerCsv(url: URL) {
+  const sp = url.searchParams;
+  const p = (PERIODS as readonly string[]).includes(sp.get("p") ?? "") ? (sp.get("p") as Period) : "month";
+  const { from, to } = periodRange(p, new Date(), { from: sp.get("from") ?? undefined, to: sp.get("to") ?? undefined });
+  const kind = sp.get("kind") ?? undefined;
+  const rows = filterRows(await loadLedger(from, to), kind || undefined, sp.get("q")?.slice(0, 80) || undefined);
+  const label = { ...INCOME_SOURCE, ...BUCKET };
+  return {
+    header: ["Date", "In or out", "Kind", "What", "Detail", "Reference", "Amount"],
+    rows: rows.map((r) => [r.at.toISOString().slice(0, 10), r.dir === "in" ? "In" : "Out", label[r.group] ?? r.group, r.title, r.sub, r.ref, csvMoney(r.dir === "in" ? r.amountCents : -r.amountCents)]),
+    target: `ledger ${from.toISOString().slice(0, 10)}..${to.toISOString().slice(0, 10)}`,
+  };
+}
+
+const KINDS = ["items", "purchases", "sales", "customers", "ledger"] as const;
 /** Customer contact details are personal data, so only the Owner can export them. */
 const OWNER_ONLY: Kind[] = ["customers"];
 type Kind = (typeof KINDS)[number];
@@ -95,7 +113,7 @@ function build(kind: Kind): { header: string[]; rows: unknown[][] } {
 }
 
 /** CSV downloads for Owners and Editors (customers: Owner only). Every export is written to the audit log, and toCsv defuses formulas. */
-export async function GET(_request: Request, ctx: RouteContext<"/api/export/[kind]">) {
+export async function GET(request: Request, ctx: RouteContext<"/api/export/[kind]">) {
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Not signed in", { status: 401 });
   if (!hasRole(user.role, "editor")) return new NextResponse("Not allowed", { status: 403 });
@@ -103,8 +121,8 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/export/[kin
   if (!KINDS.includes(kind)) return new NextResponse("Not found", { status: 404 });
   if (OWNER_ONLY.includes(kind) && user.role !== "owner") return new NextResponse("Not allowed", { status: 403 });
 
-  const { header, rows } = build(kind);
-  await audit("export", { userId: user.id, actor: user.username, target: kind, detail: { rows: rows.length } });
+  const { header, rows, target } = kind === "ledger" ? await ledgerCsv(new URL(request.url)) : { ...build(kind), target: kind };
+  await audit("export", { userId: user.id, actor: user.username, target, detail: { rows: rows.length } });
   const date = new Date().toISOString().slice(0, 10);
   // A byte-order mark so Excel reads the file as UTF-8.
   return new NextResponse(`﻿${toCsv(header, rows)}`, {

@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { Art } from "@/components/art";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { money, PAYMENT_KIND, PAYMENT_METHOD } from "@/lib/labels";
+import { formKey } from "@/components/form-key";
 import type { FormState } from "./actions";
 
 type Act = (prev: FormState, form: FormData) => Promise<FormState>;
@@ -75,7 +76,7 @@ export function PaymentForm({ action, balanceCents }: { action: Act; balanceCent
   const [state, formAction, pending] = useActionState(action, undefined);
   const v = state?.fields ?? {};
   return (
-    <form action={formAction} className="grid gap-3 sm:grid-cols-3 sm:items-end">
+    <form key={formKey(state)} action={formAction} className="grid gap-3 sm:grid-cols-3 sm:items-end">
       <Field label="Kind" htmlFor="pay-kind">
         <Select id="pay-kind" name="kind" defaultValue={v.kind ?? "payment"}>
           {Object.entries(PAYMENT_KIND).map(([k, l]) => (

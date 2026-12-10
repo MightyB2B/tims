@@ -66,6 +66,12 @@ The Storefront keeps repair customers' personal data, so it gets these rules:
 - **Exports:** customers are in no CSV export except `/api/export/customers`, which is Owner only, audited, and defuses spreadsheet formulas like every export.
 - **Audit:** creating and editing customers and devices, creating tickets, status changes, parts added or removed, payments and refunds, and shop-detail changes are all written to the audit log.
 
+## Budget
+
+- `/budget`, its ledger, expenses and limits are for Owners and Editors. Viewers don't get the nav link, the pages refuse them, and ⌘K search leaves expenses out for them.
+- The ledger CSV (`/api/export/ledger`) is Owner and Editor only, audited with its date range, and defuses formulas like every export.
+- Adding, editing and deleting expenses, and changing monthly limits, are written to the audit log. Deleting an expense is Owner only, and its receipt photos are deleted with it.
+
 ## OWASP Top 10:2025 mapping
 
 | Risk | Controls in TIMS |

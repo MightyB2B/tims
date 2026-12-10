@@ -5,6 +5,7 @@ import { ImagePlus } from "lucide-react";
 import { Alert, Button, ButtonLink, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { PAYMENT_METHOD } from "@/lib/labels";
 import { PhotoPreview } from "../../items/item-form";
+import { formKey } from "@/components/form-key";
 import { createTicketAction } from "./actions";
 
 /** Checking a device in, one card per step. Saving opens the receipt to print. */
@@ -13,8 +14,9 @@ export function IntakeForm({ deviceId, warrantyDays, cancelHref }: { deviceId: n
   const v = state?.fields ?? {};
   const [previews, setPreviews] = useState<File[]>([]);
 
+  // Remounted after each answer, so selects show the values sent back (a form reset would restore their first value).
   return (
-    <form action={formAction} className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+    <form key={formKey(state)} action={formAction} className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       <input type="hidden" name="deviceId" value={deviceId} />
       <div className="grid content-start gap-4">
         <Card title="1 · What's wrong">

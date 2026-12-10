@@ -44,3 +44,7 @@ test("storefront prefixes and codes", () => {
   assert.deepEqual(codeKind("rt-0004"), { kind: "ticket", code: "RT-0004" });
   assert.deepEqual(codeKind("CU-0012"), { kind: "customer", code: "CU-0012" });
 });
+
+test("expense prefix", () => {
+  assert.deepEqual(parseQuery("e: adobe"), { kind: "expense", text: "adobe" });
+});

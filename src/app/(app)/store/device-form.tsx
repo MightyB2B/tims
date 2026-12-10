@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Alert, Button, ButtonLink, Field, Input, Select, Textarea } from "@/components/ui";
 import { DEVICE_KIND } from "@/lib/labels";
+import { formKey } from "@/components/form-key";
 import type { FormState } from "./actions";
 
 /** Add or edit a customer's device. Passcodes are never asked for or stored. */
@@ -23,8 +24,9 @@ export function DeviceForm({
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const v = { ...initial, ...(state?.fields ?? {}) };
+  // Remounted after each answer, so selects show the values sent back (a form reset would restore their first value).
   return (
-    <form action={formAction} className="grid gap-4">
+    <form key={formKey(state)} action={formAction} className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Kind" htmlFor="d-kind">
           <Select id="d-kind" name="kind" defaultValue={v.kind ?? "phone"}>

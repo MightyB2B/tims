@@ -62,6 +62,10 @@ export type AuditAction =
   | "ticket.payment"
   | "ticket.refund"
   | "shop.updated"
+  | "expense.created"
+  | "expense.updated"
+  | "expense.deleted"
+  | "budget.limits"
   | "export";
 
 /** The client IP as set by Caddy (X-Real-IP). Never trusted for authorization, only recorded. */

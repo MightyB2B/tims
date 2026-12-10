@@ -256,6 +256,8 @@ export const photo = sqliteTable(
     toolId: integer("tool_id").references((): AnySQLiteColumn => tool.id, { onDelete: "cascade" }),
     /** Intake photos: the device's condition when it was dropped off. */
     ticketId: integer("ticket_id").references((): AnySQLiteColumn => repairTicket.id, { onDelete: "cascade" }),
+    /** A scanned or photographed receipt for an expense. */
+    expenseId: integer("expense_id").references((): AnySQLiteColumn => expense.id, { onDelete: "cascade" }),
     width: integer("width").notNull(),
     height: integer("height").notNull(),
     bytes: integer("bytes").notNull(),
@@ -263,7 +265,7 @@ export const photo = sqliteTable(
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().default(now),
   },
-  (t) => [index("photo_item_idx").on(t.itemId), index("photo_tool_idx").on(t.toolId), index("photo_ticket_idx").on(t.ticketId)],
+  (t) => [index("photo_item_idx").on(t.itemId), index("photo_tool_idx").on(t.toolId), index("photo_ticket_idx").on(t.ticketId), index("photo_expense_idx").on(t.expenseId)],
 );
 
 /** Item history: drives the timeline and, later, undo. */
@@ -544,5 +546,41 @@ export const ticketEvent = sqliteTable(
 export const setting = sqliteTable("setting", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
+  updatedAt: ts("updated_at").notNull().default(now),
+});
+
+/* ───────────── Budget ───────────── */
+
+/**
+ * Where spending goes. Purchase lines land in the bucket of their kind (stock, part, tool, supply);
+ * expenses pick one of these. A tool bought as an expense shares the Tools bucket with tool lines.
+ */
+export const EXPENSE_CATEGORIES = ["rent", "software", "shipping", "fees", "tool", "other"] as const;
+export const BUDGET_BUCKETS = ["stock", "part", "tool", "supply", "rent", "software", "shipping", "fees", "other"] as const;
+export const EXPENSE_METHODS = ["card", "cash", "bank", "other"] as const;
+
+/** Spending that doesn't come through a purchase order: rent, subscriptions, postage supplies, fees. */
+export const expense = sqliteTable(
+  "expense",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    spentAt: ts("spent_at").notNull(),
+    vendor: text("vendor").notNull(),
+    description: text("description"),
+    category: text("category", { enum: EXPENSE_CATEGORIES }).notNull().default("other"),
+    amountCents: integer("amount_cents").notNull(),
+    method: text("method", { enum: EXPENSE_METHODS }).notNull().default("card"),
+    notes: text("notes"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().default(now),
+    updatedAt: ts("updated_at").notNull().default(now),
+  },
+  (t) => [index("expense_spent_idx").on(t.spentAt), index("expense_category_idx").on(t.category)],
+);
+
+/** An optional monthly spending limit for one bucket. */
+export const budgetTarget = sqliteTable("budget_target", {
+  bucket: text("bucket", { enum: BUDGET_BUCKETS }).primaryKey(),
+  monthlyCents: integer("monthly_cents").notNull(),
   updatedAt: ts("updated_at").notNull().default(now),
 });

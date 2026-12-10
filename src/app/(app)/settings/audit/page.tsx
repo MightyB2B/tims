@@ -18,6 +18,8 @@ const FILTERS = [
   { key: "tool", label: "Tools", like: "tool.%" },
   { key: "customer", label: "Customers", like: "customer.%" },
   { key: "ticket", label: "Repairs", like: "ticket.%" },
+  { key: "expense", label: "Expenses", like: "expense.%" },
+  { key: "export", label: "Exports", like: "export" },
   { key: "item", label: "Deletions", like: "%.deleted" }, // items, locations and purchases
 ];
 
