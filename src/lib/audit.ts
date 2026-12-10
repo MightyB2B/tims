@@ -62,6 +62,7 @@ export type AuditAction =
   | "ticket.part_removed"
   | "ticket.payment"
   | "ticket.refund"
+  | "ticket.status_link_reset"
   | "shop.updated"
   | "expense.created"
   | "expense.updated"

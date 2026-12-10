@@ -8,6 +8,7 @@ import { customer, item, location, repairTicket, tool } from "@/db/schema";
 import { getItemByTag, locationLabel, logEvent } from "@/lib/inventory";
 import { STATUS } from "@/lib/labels";
 import { parseScan } from "@/lib/selling";
+import { ticketCodeForToken } from "@/lib/status-link";
 import { assertUser } from "@/lib/session";
 
 export type ScanResult =
@@ -28,6 +29,11 @@ export async function scanAction(raw: string, into: string | null): Promise<Scan
   if (!p.success) return { kind: "error", message: "That scan was too long to be a TIMS label." };
   const s = parseScan(p.data.raw);
   if (!s) return { kind: "error", message: "That isn't a TIMS label." };
+  // A receipt's status link opens its ticket for staff.
+  if (s.kind === "status") {
+    const code = await ticketCodeForToken(s.token);
+    return code ? { kind: "open", href: `/store/tickets/${code}`, code } : { kind: "error", message: "That receipt's link has been reset or isn't from this shop." };
+  }
   // A repair receipt or device tag opens its ticket; nothing is moved.
   if (s.kind === "ticket") {
     const t = await db.query.repairTicket.findFirst({ where: eq(repairTicket.code, s.code), columns: { code: true } });

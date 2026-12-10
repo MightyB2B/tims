@@ -12,6 +12,7 @@ import { money, parseMoney, PAYMENT_KIND, TICKET_STATUS } from "@/lib/labels";
 import { deletePhotoFiles, PhotoError, savePhoto } from "@/lib/photos";
 import { canMove, ticketTotals, type TicketStatus } from "@/lib/repairs";
 import { assertUser } from "@/lib/session";
+import { resetStatusLink } from "@/lib/status-link";
 
 export type FormState = { error?: string; fields?: Record<string, string> } | undefined;
 
@@ -124,6 +125,17 @@ export async function createTicketAction(_prev: FormState, form: FormData): Prom
 }
 
 /* ───────── status ───────── */
+
+/** A new status page link. The QR code on receipts already printed stops working; reprint the receipt. */
+export async function resetStatusLinkAction(code: string) {
+  const user = await assertUser("editor");
+  const t = await loadTicket(code);
+  if (!t) return;
+  await resetStatusLink(t.id);
+  logTicket(t.id, "link", "Status page link reset. Older receipts no longer open it", user.id);
+  await audit("ticket.status_link_reset", { userId: user.id, actor: user.username, target: t.code });
+  revalidatePath(`/store/tickets/${t.code}`);
+}
 
 export async function setTicketStatusAction(code: string, form: FormData) {
   const user = await assertUser("editor");

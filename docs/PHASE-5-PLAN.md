@@ -223,7 +223,7 @@ A walk-in desk: find or add the customer, find or add their device, open a repai
 ## Open questions (defaults shown)
 
 1. **Device passcodes.** Default: not stored. The intake form has a "Customer will unlock when needed" tick box. The alternative is storing them encrypted, the way TOTP secrets are, shown only to Owner and Editor, and deleted when the ticket closes.
-2. **Customer-facing status page.** Default: none. The receipt QR code opens the ticket for staff only, after sign-in, which keeps TIMS closed by default. The alternative is a public read-only status page behind a long random token. That would need its own threat model.
+2. **Customer-facing status page.** **Decided: built** (see `SECURITY-DESIGN.md`, "Repair status page"). The original default was none. The receipt QR code opens the ticket for staff only, after sign-in, which keeps TIMS closed by default. The alternative is a public read-only status page behind a long random token. That would need its own threat model.
 3. **Sales tax on repairs.** Default: none. Charges are recorded as totals. The alternative is a tax rate in shop settings, with tax shown on receipts and a "Sales tax collected" line in Budget.
 4. **Receipt printer.** Default: 80 mm thermal, with a Letter layout as a fallback. Tell me if you use a different printer.
 5. **Budget access.** Default: Owner and Editor. Viewers don't see it.

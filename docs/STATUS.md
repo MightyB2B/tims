@@ -131,7 +131,7 @@ Phase 5 was built as five parts, each its own commit, in this order:
 **5.4 Storefront** (`/store`)
 - One search finds a customer by name, phone digits, email, code, device serial or IMEI, or ticket number. When nothing matches, "Add new customer" opens filled in from what was typed. Device lists have "Add device" the same way.
 - Customer pages show contact details, devices and repair history.
-- Checking a device in records the problem, condition, intake photos, accessories, estimate, deposit and promised date, then prints an 80 mm receipt (Letter as a fallback) with a QR code that opens the ticket for signed-in staff.
+- Checking a device in records the problem, condition, intake photos, accessories, estimate, deposit and promised date, then prints an 80 mm receipt (Letter as a fallback) with a QR code that opens a read-only status page for the customer (below). Staff scanning it are taken to the ticket.
 - Tickets move through statuses on a board. Parts come from stock (the item becomes "Used in repair") or are ordered on a purchase order linked to the ticket, which moves it to Waiting on parts and logs "Part arrived" on receiving. Labour, payments and refunds are recorded; refunds can't exceed what was paid. Warranty shows once collected.
 - Shop details for receipts are set by the Owner under Shop details.
 - Device passcodes are never stored. Customer contact details are hidden from Viewers, kept out of URLs and the audit log, exported only by the Owner, and wiped when the Owner deletes a customer.
@@ -145,7 +145,7 @@ Phase 5 was built as five parts, each its own commit, in this order:
 
 **Choices made** (the plan's open questions, all on their defaults)
 - Device passcodes are not stored; the intake form has a "Customer will unlock when needed" tick box.
-- No public status page: the receipt QR code needs a sign-in.
+- A public status page was added after review: the receipt QR code opens `/r/TOKEN`, a read-only page behind a 256-bit link, with the customer's first name, device, status, dates, parts on order and what's left to pay. Nothing else about the customer is on it. It stops working 30 days after the repair closes, and staff can reset it. Details are in SECURITY-DESIGN.md under "Repair status page".
 - No sales tax on repairs; charges are recorded as totals.
 - Receipts print for 80 mm thermal printers, with a Letter layout.
 - Budget is for Owners and Editors only.
@@ -274,7 +274,8 @@ All five planned phases are built. Candidates for what comes next, in no order:
 - a full breached-password list and push or email alerts for failed sign-ins
 - checking the carrier APIs with real keys, and moving to USPS Tracking v3r2 before 31 July 2027
 - profit reports by month, category and marketplace (the Budget covers cash in and out, not profit per item)
-- the alternatives to the Phase 5 defaults if they're wanted: a public repair status page, sales tax on repairs, or stored device passcodes
+- the alternatives to the Phase 5 defaults if they're wanted: sales tax on repairs, or stored device passcodes
+- texting or emailing the status link to the customer
 
 ## Working on it
 
