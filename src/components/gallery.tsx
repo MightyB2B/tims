@@ -6,6 +6,18 @@ import { Art } from "@/components/art";
 import { Alert, cx } from "@/components/ui";
 type PhotoState = { error?: string } | undefined;
 
+// Match MAX_PHOTO_BYTES in lib/photos.ts and the 64 MB request limit (next.config.ts, Caddyfile), less room for the form.
+const MAX_FILE = 15 * 1024 * 1024;
+const MAX_UPLOAD = 60 * 1024 * 1024;
+
+/** Catch uploads the server would refuse before sending them, so the user gets a message instead of an error page. */
+function tooBig(files: FileList) {
+  const list = Array.from(files);
+  if (list.some((f) => f.size > MAX_FILE)) return "Photos must be 15 MB or smaller.";
+  if (list.reduce((n, f) => n + f.size, 0) > MAX_UPLOAD) return "That's too much to upload at once. Add fewer photos at a time.";
+  return null;
+}
+
 /**
  * The photo-first gallery on item and tool pages. The page passes its own server actions,
  * already bound to the record, so the gallery never decides whose photos it changes.
@@ -32,6 +44,7 @@ export function Gallery({
   const [confirm, setConfirm] = useState(false);
   const [pending, start] = useTransition();
   const [state, upload, uploading] = useActionState(onAdd, undefined);
+  const [sizeError, setSizeError] = useState<string | null>(null);
   const shown = current && photos.includes(current) ? current : (cover ?? photos[0] ?? null);
 
   return (
@@ -96,7 +109,12 @@ export function Gallery({
                 multiple
                 className="sr-only"
                 onChange={(e) => {
-                  if (e.target.files?.length) e.target.form?.requestSubmit();
+                  const files = e.target.files;
+                  if (!files?.length) return;
+                  const err = tooBig(files);
+                  setSizeError(err);
+                  if (err) e.target.value = "";
+                  else e.target.form?.requestSubmit();
                 }}
               />
             </label>
@@ -104,7 +122,7 @@ export function Gallery({
         ) : null}
       </div>
       {uploading ? <p className="text-[13px] text-mute">Uploading…</p> : null}
-      {state?.error ? <Alert>{state.error}</Alert> : null}
+      {sizeError || state?.error ? <Alert>{sizeError ?? state?.error}</Alert> : null}
     </div>
   );
 }
