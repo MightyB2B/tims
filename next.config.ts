@@ -20,7 +20,11 @@ const nextConfig: NextConfig = {
   // Never copy the local database, photos or sources into the deployable output.
   outputFileTracingExcludes: { "*": ["./data/**/*", "./src/**/*", "./docs/**/*", "./tests/**/*", "./scripts/**/*"] },
   experimental: {
-    serverActions: { bodySizeLimit: "16mb" }, // photo uploads; each file is also capped in code
+    // Photo uploads: several phone photos in one request. Keep both at Caddy's request_body max_size.
+    // The proxy limit matters too: src/proxy.ts makes Next.js buffer the body, and past this size it
+    // silently cuts the form short, which fails the upload with "Unexpected end of form".
+    serverActions: { bodySizeLimit: "64mb" },
+    proxyClientMaxBodySize: "64mb",
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
