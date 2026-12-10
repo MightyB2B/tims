@@ -4,6 +4,8 @@ import { useActionState, useState, useTransition } from "react";
 import { ImagePlus, Star, Trash2 } from "lucide-react";
 import { Art } from "@/components/art";
 import { Alert, cx } from "@/components/ui";
+import { PhotoViewer, ZoomPhoto } from "@/components/photo-viewer";
+import { isNetworkFailure, uploadFailedMessage } from "@/lib/upload-failure";
 type PhotoState = { error?: string } | undefined;
 
 // Match MAX_PHOTO_BYTES in lib/photos.ts and the 64 MB request limit (next.config.ts, Caddyfile), less room for the form.
@@ -43,20 +45,24 @@ export function Gallery({
   const [current, setCurrent] = useState<string | null>(cover ?? photos[0] ?? null);
   const [confirm, setConfirm] = useState(false);
   const [pending, start] = useTransition();
-  const [state, upload, uploading] = useActionState(onAdd, undefined);
+  // An upload that never reaches the server (see lib/upload-failure.ts) gets a message here, not the error page.
+  const [state, upload, uploading] = useActionState(async (prev: PhotoState, form: FormData): Promise<PhotoState> => {
+    try {
+      return await onAdd(prev, form);
+    } catch (err) {
+      if (isNetworkFailure(err)) return { error: uploadFailedMessage(navigator.userAgent) };
+      throw err;
+    }
+  }, undefined);
   const [sizeError, setSizeError] = useState<string | null>(null);
   const shown = current && photos.includes(current) ? current : (cover ?? photos[0] ?? null);
+  const [viewing, setViewing] = useState(false);
 
   return (
     <div className="grid gap-2">
       <div className="studio relative grid aspect-[4/3] place-items-center overflow-hidden rounded-2xl">
-        {shown ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={`/photos/${shown}`} alt="" className="size-full object-contain" />
-        ) : (
-          <Art kind={art} className="art-shadow w-[70%]" />
-        )}
-        <span className="absolute bottom-2.5 right-2.5 rounded-full border border-line bg-win px-2.5 py-0.5 text-[12px] text-mute">
+        {shown ? <ZoomPhoto id={shown} onOpen={() => setViewing(true)} /> : <Art kind={art} className="art-shadow w-[70%]" />}
+        <span className="pointer-events-none absolute bottom-2.5 right-2.5 rounded-full border border-line bg-win px-2.5 py-0.5 text-[12px] text-mute">
           {photos.length ? `${photos.length} photo${photos.length > 1 ? "s" : ""}` : "No photos yet"}
         </span>
         {canEdit && shown ? (
@@ -121,6 +127,9 @@ export function Gallery({
           </form>
         ) : null}
       </div>
+      {viewing && shown ? (
+        <PhotoViewer photos={photos} index={Math.max(0, photos.indexOf(shown))} onIndex={(i) => setCurrent(photos[i])} onClose={() => setViewing(false)} />
+      ) : null}
       {uploading ? <p className="text-[13px] text-mute">Uploading…</p> : null}
       {sizeError || state?.error ? <Alert>{sizeError ?? state?.error}</Alert> : null}
     </div>
