@@ -1,5 +1,5 @@
 /** Category drawings, shown wherever an Item has no photo yet. Shared gradients live in <ArtDefs/>. */
-export type ArtKind = "console" | "console_dark" | "handheld" | "laptop" | "board" | "drive" | "psu" | "chip" | "module" | "shell" | "box";
+export type ArtKind = "console" | "console_dark" | "handheld" | "laptop" | "board" | "drive" | "psu" | "chip" | "module" | "shell" | "box" | "tool";
 
 export function ArtDefs() {
   return (
@@ -142,6 +142,24 @@ const PIECES: Record<ArtKind, React.ReactNode> = {
         <path key={r} d="M40 26l1-8a8 8 0 0 1 4 2z" fill="#555d5a" transform={`rotate(${r} 40 26)`} />
       ))}
       <circle cx="40" cy="26" r="2.6" fill="#8a918e" />
+    </>
+  ),
+  tool: (
+    <>
+      <Shadow cy={44} rx={22} />
+      {/* A wrench and a screwdriver, crossed. */}
+      <g transform="rotate(-38 32 24)">
+        <rect x="12" y="21.5" width="34" height="5" rx="2.5" fill="url(#g-metal)" stroke="#9aa09e" strokeWidth=".5" />
+        <path d="M46 17.5a7 7 0 1 1 0 13l2.2-3.6h3.2l1.6-2.9-1.6-2.9h-3.2z" fill="url(#g-metal)" stroke="#9aa09e" strokeWidth=".5" />
+        <circle cx="15" cy="24" r="1.4" fill="#8a918e" />
+      </g>
+      <g transform="rotate(38 32 24)">
+        <rect x="31" y="22.6" width="20" height="2.8" rx="1" fill="#c4c9c8" stroke="#9aa09e" strokeWidth=".4" />
+        <path d="M51 22.6l3.5 1.4-3.5 1.4z" fill="#8a918e" />
+        <rect x="11" y="20" width="21" height="8" rx="3.5" fill="url(#g-teal)" />
+        <path d="M14 21.6h15M14 24h15M14 26.4h15" stroke="#2f7f76" strokeWidth=".6" opacity=".7" />
+        <rect x="12" y="20.6" width="19" height="1" rx=".5" fill="#a9e0d8" />
+      </g>
     </>
   ),
   box: (

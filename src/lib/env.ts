@@ -18,6 +18,16 @@ function sessionSecret() {
   return value;
 }
 
+/** Codes TIMS uses for other records; an item tag prefix can't be one of them, or labels would be ambiguous. */
+export const RESERVED_PREFIXES = ["PO", "L", "TL", "RT", "CU"];
+
+function tagPrefix() {
+  const p = (process.env.TIMS_TAG_PREFIX ?? "TIMS").replace(/[^A-Z0-9]/gi, "").toUpperCase() || "TIMS";
+  if (!RESERVED_PREFIXES.includes(p)) return p;
+  console.warn(`[env] TIMS_TAG_PREFIX "${p}" is used by other TIMS codes, so item tags use "TIMS" instead.`);
+  return "TIMS";
+}
+
 /** Server configuration, read once. Fails closed: a missing or short secret stops the server. */
 export const env = {
   isProd,
@@ -26,5 +36,5 @@ export const env = {
   /** Used to sign sessions and encrypt two-step secrets at rest. */
   secret: sessionSecret(),
   dataDir: path.resolve(/*turbopackIgnore: true*/ process.env.TIMS_DATA_DIR ?? "./data"),
-  tagPrefix: (process.env.TIMS_TAG_PREFIX ?? "TIMS").replace(/[^A-Z0-9]/gi, "").toUpperCase() || "TIMS",
+  tagPrefix: tagPrefix(),
 };

@@ -5,17 +5,19 @@ import { PurchaseCard } from "@/components/purchase-card";
 import { ButtonLink, cx, DownloadLink, Empty, PageHead } from "@/components/ui";
 import { money } from "@/lib/labels";
 import { listPurchases, type PoStatus } from "@/lib/purchasing";
+import type { LINE_KINDS } from "@/db/schema";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
 
 export const metadata = { title: "Purchases" };
 
-const VIEWS: { key: string; label: string; statuses?: PoStatus[] }[] = [
+const VIEWS: { key: string; label: string; statuses?: PoStatus[]; kinds?: (typeof LINE_KINDS)[number][] }[] = [
   { key: "open", label: "Open", statuses: ["ordered", "in_transit", "ready", "partial"] },
   { key: "arriving", label: "On the way", statuses: ["ordered", "in_transit"] },
   { key: "ready", label: "To receive", statuses: ["ready", "partial"] },
   { key: "received", label: "Received", statuses: ["received"] },
   { key: "cancelled", label: "Cancelled", statuses: ["cancelled"] },
+  { key: "parts", label: "Parts & tools", kinds: ["part", "tool", "supply"] },
   { key: "all", label: "All" },
 ];
 
@@ -24,7 +26,7 @@ export default async function PurchasesPage({ searchParams }: PageProps<"/purcha
   const sp = await searchParams;
   const view = VIEWS.find((v) => v.key === sp.view) ?? VIEWS[0];
   const q = (typeof sp.q === "string" ? sp.q.trim().slice(0, 80) : "") || undefined;
-  const cards = await listPurchases({ statuses: view.statuses, q });
+  const cards = await listPurchases({ statuses: view.statuses, kinds: view.kinds, q });
   const tab = (key: string) => {
     const p = new URLSearchParams();
     if (key !== "open") p.set("view", key);

@@ -4,13 +4,13 @@ import { useActionState, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Alert, Button, ButtonLink, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { CARRIER_LABEL, detectCarrier, normalizeTracking, TRACKING_RE } from "@/lib/carriers/detect";
-import { MARKETPLACE, money, parseMoney } from "@/lib/labels";
+import { LINE_KIND, MARKETPLACE, money, parseMoney } from "@/lib/labels";
 import { allocateExtras } from "@/lib/landed-cost";
 import type { LineDraft, PurchaseFormState } from "./actions";
 
 type Opt = { id: number; label: string };
 
-const blank = (key: number): LineDraft & { key: number } => ({ key, id: "", description: "", categoryId: "", qty: "1", price: "" });
+const blank = (key: number): LineDraft & { key: number } => ({ key, id: "", description: "", kind: "stock", categoryId: "", qty: "1", price: "" });
 
 export function PurchaseForm({
   action,
@@ -101,39 +101,63 @@ export function PurchaseForm({
         </Card>
 
         <Card title="What you bought" aside={`${lines.length} ${lines.length === 1 ? "line" : "lines"}`}>
+          <p className="mb-3 text-[13px] text-mute">
+            &ldquo;For&rdquo; says what each line becomes when it arrives: <b className="font-medium text-ink">Stock</b> to resell, a <b className="font-medium text-ink">Repair part</b> for repair jobs, a <b className="font-medium text-ink">Tool</b> for the bench, or a <b className="font-medium text-ink">Supply</b> such as solder, which is only counted as spending.
+          </p>
           <div className="grid gap-3">
             {lines.map((l, i) => {
               const locked = (l.receivedQty ?? 0) > 0;
               return (
-                <fieldset key={l.key} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_4rem_6rem_2.75rem] sm:items-end">
+                <fieldset key={l.key} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-6 sm:items-end">
                   <legend className="sr-only">Line {i + 1}</legend>
                   <input type="hidden" name="line_id" value={l.id} />
-                  <Field label="Description" htmlFor={`d${l.key}`}>
-                    <Input id={`d${l.key}`} name="line_description" value={l.description} onChange={(e) => set(l.key, { description: e.target.value })} maxLength={120} placeholder="Nintendo Wii, white" />
-                  </Field>
-                  <Field label="Category" htmlFor={`c${l.key}`}>
-                    <Select id={`c${l.key}`} name="line_category" value={l.categoryId} onChange={(e) => set(l.key, { categoryId: e.target.value })}>
-                      <option value="">None</option>
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                  <Field label="Qty" htmlFor={`q${l.key}`}>
-                    <Input id={`q${l.key}`} name="line_qty" type="number" inputMode="numeric" min={Math.max(1, l.receivedQty ?? 0)} max={1000} value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} />
-                  </Field>
-                  <Field label="Price each" htmlFor={`p${l.key}`}>
-                    <Input id={`p${l.key}`} name="line_price" inputMode="decimal" value={l.price} onChange={(e) => set(l.key, { price: e.target.value })} placeholder="0.00" />
-                  </Field>
+                  <div className="sm:col-span-6">
+                    <Field label="Description" htmlFor={`d${l.key}`}>
+                      <Input id={`d${l.key}`} name="line_description" value={l.description} onChange={(e) => set(l.key, { description: e.target.value })} maxLength={120} placeholder="Nintendo Wii, white" />
+                    </Field>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Field label="For" htmlFor={`k${l.key}`}>
+                      <Select id={`k${l.key}`} name="line_kind" value={l.kind} disabled={locked} onChange={(e) => set(l.key, { kind: e.target.value })} title={LINE_KIND[l.kind]?.becomes}>
+                        {Object.entries(LINE_KIND).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </Select>
+                      {/* A disabled select isn't submitted, so a received line still sends its kind. */}
+                      {locked ? <input type="hidden" name="line_kind" value={l.kind} /> : null}
+                    </Field>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Field label="Category" htmlFor={`c${l.key}`}>
+                      <Select id={`c${l.key}`} name="line_category" value={l.categoryId} onChange={(e) => set(l.key, { categoryId: e.target.value })}>
+                        <option value="">None</option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Field label="Qty" htmlFor={`q${l.key}`}>
+                      <Input id={`q${l.key}`} name="line_qty" type="number" inputMode="numeric" min={Math.max(1, l.receivedQty ?? 0)} max={1000} value={l.qty} onChange={(e) => set(l.key, { qty: e.target.value })} />
+                    </Field>
+                  </div>
+                  <div className="sm:col-span-3">
+                    <Field label="Price each" htmlFor={`p${l.key}`}>
+                      <Input id={`p${l.key}`} name="line_price" inputMode="decimal" value={l.price} onChange={(e) => set(l.key, { price: e.target.value })} placeholder="0.00" />
+                    </Field>
+                  </div>
                   <div className="flex items-center justify-between gap-2 sm:justify-end">
                     <span className="text-[12px] text-mute sm:hidden">Landed {money(Math.round(preview.perLine[i] ?? 0))} each</span>
                     <Button type="button" variant="ghost" className="size-11 px-0" disabled={locked || lines.length === 1} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Remove line ${i + 1}`} title={locked ? "Received lines can't be removed" : "Remove line"}>
                       <Trash2 className="size-4" aria-hidden />
                     </Button>
                   </div>
-                  {locked ? <p className="text-[12px] text-mute sm:col-span-5">{l.receivedQty} received already. Price changes won&apos;t change items that have been received.</p> : null}
+                  {locked ? <p className="text-[12px] text-mute sm:col-span-6">{l.receivedQty} received already. Price changes won&apos;t change items that have been received.</p> : null}
                 </fieldset>
               );
             })}

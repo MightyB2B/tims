@@ -9,6 +9,7 @@ test("a prefix narrows the search to one kind", () => {
   assert.deepEqual(parseQuery("l:shelf"), { kind: "location", text: "shelf" });
   assert.deepEqual(parseQuery("m: RVL-001"), { kind: "model", text: "RVL-001" });
   assert.deepEqual(parseQuery("ck: console"), { kind: "checklist", text: "console" });
+  assert.deepEqual(parseQuery("tl: hakko"), { kind: "tool", text: "hakko" });
 });
 
 test("text without a known prefix is searched as typed", () => {
@@ -31,6 +32,7 @@ test("TIMS codes are recognised whatever the case", () => {
   assert.deepEqual(codeKind("po-0007"), { kind: "purchase", code: "PO-0007" });
   assert.deepEqual(codeKind(" L-0003 "), { kind: "location", code: "L-0003" });
   assert.deepEqual(codeKind("tims-00042"), { kind: "item", code: "TIMS-00042" });
+  assert.deepEqual(codeKind("tl-0002"), { kind: "tool", code: "TL-0002" }); // not mistaken for an item tag
   assert.equal(codeKind("wii console"), null);
   assert.equal(codeKind("PO-"), null);
 });

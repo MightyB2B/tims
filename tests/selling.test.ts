@@ -58,6 +58,8 @@ test("scans read label links, raw codes and typed tags", () => {
   assert.deepEqual(parseScan("https://evil.example/items/tims-00001?x=1"), { kind: "item", tag: "TIMS-00001" }); // host ignored
   assert.deepEqual(parseScan("  l-0012 "), { kind: "location", code: "L-0012" });
   assert.deepEqual(parseScan("tims-7"), { kind: "item", tag: "TIMS-7" });
+  assert.deepEqual(parseScan("https://tims.example.com/s/TL-0003"), { kind: "tool", code: "TL-0003" }); // not read as an item tag
+  assert.deepEqual(parseScan("tl-12"), { kind: "tool", code: "TL-12" });
   assert.equal(parseScan("hello world"), null);
   assert.equal(parseScan("javascript:alert(1)"), null);
   assert.equal(parseScan(""), null);

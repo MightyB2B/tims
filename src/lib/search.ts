@@ -6,6 +6,7 @@ import { category, location, model, shipment, testTemplate } from "@/db/schema";
 import { listItems } from "@/lib/inventory";
 import { LOCATION_KIND_LABEL, MARKETPLACE, PO_STATUS, STATUS } from "@/lib/labels";
 import { listPurchases } from "@/lib/purchasing";
+import { listTools } from "@/lib/tools";
 import { codeKind, parseQuery, SEARCH_KINDS, SEARCH_LABEL, type SearchKind } from "@/lib/search-query";
 
 export type SearchHit = { kind: SearchKind; href: string; title: string; sub: string; art: string | null; photo: string | null };
@@ -43,6 +44,19 @@ async function purchases(text: string, code: string | null, limit: number): Prom
     art: c.art,
     photo: c.photo,
     exact: c.po.number === code || same(c.po.orderRef, text) || byTracking.has(c.po.id),
+  }));
+}
+
+async function tools(text: string, code: string | null, limit: number): Promise<Ranked[]> {
+  const rows = await listTools({ q: text, view: "all", limit });
+  return rows.map(({ tool: t, locationName }) => ({
+    kind: "tool",
+    href: `/tools/${t.code}`,
+    title: t.name,
+    sub: line(t.code, t.brand, t.serial && `S/N ${t.serial}`, t.retiredAt ? "Retired" : locationName),
+    art: "tool",
+    photo: t.coverPhotoId,
+    exact: t.code === code || same(t.serial, text),
   }));
 }
 
@@ -103,6 +117,7 @@ export async function search(raw: string, perKind = 5): Promise<SearchGroup[]> {
   const runs: Record<SearchKind, () => Promise<Ranked[]>> = {
     item: () => items(text, codeFor("item"), limit),
     purchase: () => purchases(text, codeFor("purchase"), limit),
+    tool: () => tools(text, codeFor("tool"), limit),
     location: () => locations(text, codeFor("location"), limit),
     model: () => models(text, limit),
     checklist: () => checklists(text, limit),

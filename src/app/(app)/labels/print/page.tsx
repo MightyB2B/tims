@@ -1,10 +1,10 @@
 import { inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { item, location } from "@/db/schema";
+import { item, location, tool } from "@/db/schema";
 import { Qr } from "@/components/qr";
 import { ButtonLink, Empty, PageHead } from "@/components/ui";
 import { env } from "@/lib/env";
-import { LOC_RE, TAG_RE } from "@/lib/inventory";
+import { LOC_RE, TAG_RE, TOOL_RE } from "@/lib/inventory";
 import { requireUser } from "@/lib/session";
 import { PrintButton } from "./print-button";
 
@@ -20,11 +20,13 @@ export default async function PrintLabelsPage({ searchParams }: PageProps<"/labe
   const sp = await searchParams;
   const tags = list(sp.items, TAG_RE);
   const codes = list(sp.locations, LOC_RE);
-  const [items, locs] = await Promise.all([
+  const toolCodes = list(sp.tools, TOOL_RE);
+  const [items, locs, tools] = await Promise.all([
     tags.length ? db.select({ code: item.tag, name: item.name, sub: item.partNumber }).from(item).where(inArray(item.tag, tags)) : [],
     codes.length ? db.select({ code: location.code, name: location.name, sub: location.kind }).from(location).where(inArray(location.code, codes)) : [],
+    toolCodes.length ? db.select({ code: tool.code, name: tool.name, sub: tool.serial }).from(tool).where(inArray(tool.code, toolCodes)) : [],
   ]);
-  const labels = [...locs, ...items];
+  const labels = [...locs, ...items, ...tools];
 
   return (
     <>

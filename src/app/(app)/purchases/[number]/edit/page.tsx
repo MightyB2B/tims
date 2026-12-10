@@ -40,6 +40,7 @@ export default async function EditPurchasePage({ params }: PageProps<"/purchases
         initialLines={p.lines.map(({ line }) => ({
           id: String(line.id),
           description: line.description,
+          kind: line.kind,
           categoryId: line.categoryId ? String(line.categoryId) : "",
           qty: String(line.qty),
           price: cents(line.unitPriceCents),

@@ -41,8 +41,19 @@ export const MARKETPLACE: Record<string, string> = {
   facebook: "Facebook Marketplace",
   whatnot: "Whatnot",
   mercari: "Mercari",
+  amazon: "Amazon",
+  aliexpress: "AliExpress",
+  supplier: "Parts supplier",
   local: "Local pickup",
   other: "Other",
+};
+
+/** What a purchase line is for, and what receiving it makes. */
+export const LINE_KIND: Record<string, { label: string; becomes: string }> = {
+  stock: { label: "Stock", becomes: "Items to resell" },
+  part: { label: "Repair part", becomes: "Repair-part items" },
+  tool: { label: "Tool", becomes: "Tools" },
+  supply: { label: "Supply", becomes: "Nothing to track" },
 };
 
 /** Purchase order status. Blue while the goods are on their way, amber when they're waiting for you. */

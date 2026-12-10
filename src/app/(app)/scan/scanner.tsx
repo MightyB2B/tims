@@ -192,7 +192,7 @@ export function Scanner({ initialTarget }: { initialTarget: { code: string; path
             {log.map((l) => (
               <li key={l.tag} className="flex items-center gap-3 rounded-lg border border-line p-2">
                 <span className={`size-2.5 flex-none rounded-full ${l.moved ? "bg-acc" : "bg-mute/40"}`} aria-hidden />
-                <Link href={`/items/${l.tag}`} className="min-w-0 flex-1">
+                <Link href={l.href} className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-medium">{l.name}</span>
                   <span className="block truncate text-[12px] text-mute">
                     {l.tag} · {l.moved ? `moved to ${l.path}` : l.already ? "already there" : l.path || "no location"}

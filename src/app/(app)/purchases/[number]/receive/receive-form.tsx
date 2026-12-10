@@ -3,12 +3,12 @@
 import { useActionState, useState } from "react";
 import { Art } from "@/components/art";
 import { Alert, Button, ButtonLink, Card, cx, Field, Select } from "@/components/ui";
-import { money } from "@/lib/labels";
+import { LINE_KIND, money } from "@/lib/labels";
 import type { ReceiveState } from "../../actions";
 
-export type ReceiveLine = { id: number; description: string; art: string | null; qty: number; receivedQty: number; unitCosts: number[] };
+export type ReceiveLine = { id: number; description: string; kind: string; art: string | null; qty: number; receivedQty: number; unitCosts: number[] };
 
-/** Tick what arrived. Each ticked unit becomes an item (or one lot item per line) with its landed cost. */
+/** Tick what arrived. Each ticked unit becomes an item or a tool (or one lot per line) with its landed cost; supplies are only counted. */
 export function ReceiveForm({
   action,
   lines,
@@ -28,7 +28,16 @@ export function ReceiveForm({
   const set = (id: number, patch: Partial<(typeof pick)[number]>) => setPick((p) => ({ ...p, [id]: { ...p[id], ...patch } }));
 
   const chosen = open.filter((l) => pick[l.id]?.on && pick[l.id].count > 0);
-  const newItems = chosen.reduce((s, l) => s + (pick[l.id].separate ? pick[l.id].count : 1), 0);
+  const records = (k: string) => chosen.filter((l) => l.kind === k).reduce((s, l) => s + (pick[l.id].separate ? pick[l.id].count : 1), 0);
+  const newItems = records("stock") + records("part");
+  const newTools = records("tool");
+  const supplies = chosen.filter((l) => l.kind === "supply").reduce((s, l) => s + pick[l.id].count, 0);
+  const units = chosen.reduce((s, l) => s + pick[l.id].count, 0);
+  const summary = [
+    newItems ? `${newItems} new ${newItems === 1 ? "item" : "items"}` : null,
+    newTools ? `${newTools} new ${newTools === 1 ? "tool" : "tools"}` : null,
+    supplies ? `${supplies} ${supplies === 1 ? "supply" : "supplies"}` : null,
+  ].filter(Boolean);
   const value = chosen.reduce((s, l) => s + l.unitCosts.slice(l.receivedQty, l.receivedQty + pick[l.id].count).reduce((a, b) => a + b, 0), 0);
 
   return (
@@ -49,6 +58,7 @@ export function ReceiveForm({
                   <span className="min-w-0">
                     <b className="block truncate text-[15px] font-medium">{l.description}</b>
                     <span className="text-[13px] text-mute">
+                      {l.kind !== "stock" ? <>{LINE_KIND[l.kind]?.label} · </> : null}
                       {left} still to come{l.receivedQty ? ` · ${l.receivedQty} already in` : ""} · {money(each)} landed each
                     </span>
                   </span>
@@ -67,10 +77,12 @@ export function ReceiveForm({
                         className="w-20 rounded-lg border border-line bg-bg px-2 py-1.5 text-base"
                       />
                     </label>
-                    <label className="flex items-center gap-2">
-                      <input type="checkbox" name={`separate_${l.id}`} checked={p.separate} onChange={(e) => set(l.id, { separate: e.target.checked })} className="size-5 accent-[var(--acc)]" />
-                      A separate item for each
-                    </label>
+                    {l.kind !== "supply" ? (
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" name={`separate_${l.id}`} checked={p.separate} onChange={(e) => set(l.id, { separate: e.target.checked })} className="size-5 accent-[var(--acc)]" />
+                        A separate {l.kind === "tool" ? "tool" : "item"} for each
+                      </label>
+                    ) : null}
                   </div>
                 ) : (
                   <>
@@ -99,14 +111,16 @@ export function ReceiveForm({
         </Card>
         <Card title="Summary">
           <p className="text-[15px]">
-            <b>{newItems}</b> new {newItems === 1 ? "item" : "items"}, worth <b className="tabular-nums">{money(value)}</b> landed.
+            <b>{summary.length ? summary.join(", ") : "Nothing ticked"}</b>, worth <b className="tabular-nums">{money(value)}</b> landed.
           </p>
-          <p className="mt-1 text-[13px] text-mute">They start as Received and untested, so they show up in the testing queue. Labels are offered next.</p>
+          <p className="mt-1 text-[13px] text-mute">
+            Stock starts as Received and untested, so it shows up in the testing queue. Repair parts go straight to In stock. Tools join the tool register, and supplies are only counted. Labels are offered next.
+          </p>
         </Card>
         {state?.error ? <Alert>{state.error}</Alert> : null}
         <div className="flex gap-2">
-          <Button type="submit" disabled={pending || newItems === 0} className="flex-1">
-            {pending ? "Receiving…" : `Receive ${newItems} ${newItems === 1 ? "item" : "items"}`}
+          <Button type="submit" disabled={pending || units === 0} className="flex-1">
+            {pending ? "Receiving…" : summary.length ? `Receive ${summary.join(", ")}` : "Receive"}
           </Button>
           <ButtonLink href={cancelHref} variant="secondary">
             Cancel

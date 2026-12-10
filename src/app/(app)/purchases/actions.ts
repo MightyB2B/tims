@@ -7,18 +7,19 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { isSafeHttpUrl } from "@/lib/links";
 import { db, sqlite } from "@/db";
-import { category, item, location, MARKETPLACES, purchaseLine, purchaseOrder, shipment } from "@/db/schema";
+import { category, item, LINE_KINDS, location, MARKETPLACES, purchaseLine, purchaseOrder, shipment, tool } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { carrierConfigured } from "@/lib/carriers/client";
 import { detectCarrier, normalizeTracking, TRACKING_RE } from "@/lib/carriers/detect";
-import { logEvent, nextItemTag, nextPurchaseNumber, PO_RE } from "@/lib/inventory";
-import { MARKETPLACE, money, parseMoney } from "@/lib/labels";
+import { logEvent, nextItemTag, nextPurchaseNumber, nextToolCode, PO_RE } from "@/lib/inventory";
+import { LINE_KIND, MARKETPLACE, money, parseMoney } from "@/lib/labels";
 import { unitLandedCosts } from "@/lib/landed-cost";
+import { planReceive } from "@/lib/receiving";
 import { checkShipment, getPurchase, recomputeAllocationSync, refreshPoStatus } from "@/lib/purchasing";
 import { assertUser } from "@/lib/session";
 
 export type PurchaseFormState = { error?: string; fields?: Record<string, string>; lines?: LineDraft[] } | undefined;
-export type LineDraft = { id: string; description: string; categoryId: string; qty: string; price: string; receivedQty?: number };
+export type LineDraft = { id: string; description: string; kind: string; categoryId: string; qty: string; price: string; receivedQty?: number };
 
 const MAX_LINES = 100;
 const MAX_PARCELS = 10;
@@ -49,6 +50,7 @@ const Header = z.object({
 const LineInput = z.object({
   id: z.coerce.number().int().positive().nullable(),
   description: z.string().trim().min(1, "Every line needs a description.").max(120, "Line descriptions are limited to 120 characters."),
+  kind: z.enum(LINE_KINDS, "Pick what each line is for."),
   categoryId: z.coerce.number().int().positive().nullable(),
   qty: z.coerce.number().int("Quantities are whole numbers.").min(1, "Quantities start at 1.").max(1000, "Up to 1000 per line."),
   priceCents: z.number().int().min(0),
@@ -68,10 +70,11 @@ function echo(form: FormData, lines: LineDraft[]): PurchaseFormState {
 function readLines(form: FormData): LineDraft[] {
   const ids = form.getAll("line_id").map(String);
   const desc = form.getAll("line_description").map(String);
+  const kinds = form.getAll("line_kind").map(String);
   const cats = form.getAll("line_category").map(String);
   const qtys = form.getAll("line_qty").map(String);
   const prices = form.getAll("line_price").map(String);
-  return desc.slice(0, MAX_LINES + 1).map((d, i) => ({ id: ids[i] ?? "", description: d, categoryId: cats[i] ?? "", qty: qtys[i] ?? "1", price: prices[i] ?? "" }));
+  return desc.slice(0, MAX_LINES + 1).map((d, i) => ({ id: ids[i] ?? "", description: d, kind: kinds[i] || "stock", categoryId: cats[i] ?? "", qty: qtys[i] ?? "1", price: prices[i] ?? "" }));
 }
 
 function parseTracking(text: string | undefined) {
@@ -116,7 +119,7 @@ export async function savePurchaseAction(number: string | null, _prev: PurchaseF
   for (const d of filled) {
     const priceCents = parseMoney(d.price);
     if (priceCents === null) return fail(`The price for "${d.description.slice(0, 40) || "a line"}" should look like 12.50.`);
-    const p = LineInput.safeParse({ id: d.id || null, description: d.description, categoryId: d.categoryId || null, qty: d.qty || "1", priceCents });
+    const p = LineInput.safeParse({ id: d.id || null, description: d.description, kind: d.kind, categoryId: d.categoryId || null, qty: d.qty || "1", priceCents });
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the lines.");
     lines.push(p.data);
   }
@@ -139,6 +142,7 @@ export async function savePurchaseAction(number: string | null, _prev: PurchaseF
       const old = byId.get(l.id);
       if (!old) return fail("One of the lines was removed by someone else. Reload and try again.");
       if (l.qty < old.receivedQty) return fail(`"${old.description}" already has ${old.receivedQty} received, so its quantity can't go below that.`);
+      if (old.receivedQty > 0 && l.kind !== old.kind) return fail(`"${old.description}" has been received as ${LINE_KIND[old.kind].label.toLowerCase()}, so what it's for can't change now.`);
     }
     const kept = new Set(lines.map((l) => l.id));
     const dropped = existing.lines.filter((l) => !kept.has(l.line.id) && l.line.receivedQty > 0);
@@ -174,7 +178,7 @@ export async function savePurchaseAction(number: string | null, _prev: PurchaseF
       poId = db.insert(purchaseOrder).values({ ...values, number: poNumber, createdBy: user.id }).returning({ id: purchaseOrder.id }).get().id;
     }
     lines.forEach((l, i) => {
-      const v = { description: l.description, categoryId: l.categoryId, qty: l.qty, unitPriceCents: l.priceCents, sort: i };
+      const v = { description: l.description, kind: l.kind, categoryId: l.categoryId, qty: l.qty, unitPriceCents: l.priceCents, sort: i };
       if (l.id) db.update(purchaseLine).set(v).where(and(eq(purchaseLine.id, l.id), eq(purchaseLine.poId, poId))).run();
       else db.insert(purchaseLine).values({ ...v, poId }).run();
     });
@@ -198,7 +202,7 @@ export async function savePurchaseAction(number: string | null, _prev: PurchaseF
     userId: user.id,
     actor: user.username,
     target: saved.poNumber,
-    detail: { lines: lines.length, parcels: tracking.parcels!.length, marketplace: h.marketplace },
+    detail: { lines: lines.length, parcels: tracking.parcels!.length, marketplace: h.marketplace, kinds: [...new Set(lines.map((l) => l.kind))] },
   });
   // Ask the carriers about new parcels once the page has been sent. The timer retries if this is lost.
   if (newParcelIds.length) {
@@ -292,8 +296,10 @@ const ReceiveLine = z.object({
 });
 
 /**
- * Receive some or all of an order. Each arrived unit becomes an Item (or one Item per line when kept
- * as a lot) with its landed cost. Everything happens in one transaction, so a failure changes nothing.
+ * Receive some or all of an order. What each arrived unit becomes depends on its line's kind:
+ * stock becomes an Item for the testing queue, a repair part an In stock Item flagged as a part,
+ * a tool a Tool, and a supply nothing (only the count). Separate units or one lot each, with their
+ * landed cost. Everything happens in one transaction, so a failure changes nothing.
  */
 export async function receiveAction(number: string, _prev: ReceiveState, form: FormData): Promise<ReceiveState> {
   const user = await assertUser("editor");
@@ -320,7 +326,9 @@ export async function receiveAction(number: string, _prev: ReceiveState, form: F
   }
   if (!picks.length) return { error: "Tick the lines that arrived." };
 
-  const created: { id: number; tag: string; name: string; cost: number }[] = [];
+  const created: { id: number; tag: string; name: string; cost: number; part: boolean }[] = [];
+  const tools: { id: number; code: string }[] = [];
+  let supplies = 0;
   try {
     sqlite.transaction(() => {
       // Use the latest split of shipping, fees and tax, then hand each unit its share.
@@ -330,8 +338,20 @@ export async function receiveAction(number: string, _prev: ReceiveState, form: F
         if (!line || line.poId !== p.po.id) throw new Error("line moved");
         if (line.receivedQty + pick.count > line.qty) throw new Error("already received");
         const costs = unitLandedCosts(line, line.allocatedCents).slice(line.receivedQty, line.receivedQty + pick.count);
-        const groups = pick.separate ? costs.map((c) => ({ qty: 1, cost: c })) : [{ qty: pick.count, cost: costs.reduce((a, b) => a + b, 0) }];
-        for (const g of groups) {
+        const plan = planReceive(line.kind, pick.separate, costs);
+        if (plan.makes === "none") supplies += pick.count;
+        else if (plan.makes === "tool") {
+          for (const g of plan.groups) {
+            const code = nextToolCode();
+            const row = db
+              .insert(tool)
+              .values({ code, name: line.description, quantity: g.qty, costCents: g.cost, purchaseLineId: line.id, locationId, createdBy: user.id })
+              .returning({ id: tool.id })
+              .get();
+            tools.push({ id: row.id, code });
+          }
+        } else for (const g of plan.groups) {
+          const part = plan.status === "in_stock";
           const tag = nextItemTag();
           const row = db
             .insert(item)
@@ -340,8 +360,10 @@ export async function receiveAction(number: string, _prev: ReceiveState, form: F
               name: line.description,
               categoryId: line.categoryId,
               locationId,
-              status: "received",
+              // Repair parts skip the testing queue: they're stock for repair jobs.
+              status: plan.status ?? "received",
               testResult: "untested",
+              repairPart: part,
               quantity: g.qty,
               costCents: g.cost,
               purchaseLineId: line.id,
@@ -349,7 +371,7 @@ export async function receiveAction(number: string, _prev: ReceiveState, form: F
             })
             .returning({ id: item.id, tag: item.tag })
             .get();
-          created.push({ id: row.id, tag: row.tag, name: line.description, cost: g.cost });
+          created.push({ id: row.id, tag: row.tag, name: line.description, cost: g.cost, part });
         }
         db.update(purchaseLine).set({ receivedQty: line.receivedQty + pick.count }).where(eq(purchaseLine.id, line.id)).run();
       }
@@ -361,14 +383,19 @@ export async function receiveAction(number: string, _prev: ReceiveState, form: F
 
   const where = `${MARKETPLACE[p.po.marketplace] ?? p.po.marketplace}${p.po.seller ? `, ${p.po.seller}` : ""}`;
   for (const c of created) {
-    await logEvent(c.id, "received", `Received from ${p.po.number} (${where}) · landed cost ${money(c.cost)}`, user.id, { po: p.po.number });
+    await logEvent(c.id, "received", `Received ${c.part ? "as a repair part " : ""}from ${p.po.number} (${where}) · landed cost ${money(c.cost)}`, user.id, { po: p.po.number });
   }
   await refreshPoStatus(p.po.id);
-  await audit("purchase.received", { userId: user.id, actor: user.username, target: p.po.number, detail: { items: created.length } });
+  await audit("purchase.received", { userId: user.id, actor: user.username, target: p.po.number, detail: { items: created.length, tools: tools.length, supplies } });
 
   revalidatePath(`/purchases/${number}`);
   revalidatePath("/purchases");
   revalidatePath("/pipeline");
   revalidatePath("/items");
-  redirect(`/purchases/${number}?received=${created.slice(0, 200).map((c) => c.tag).join(",")}`);
+  revalidatePath("/tools");
+  const q = new URLSearchParams();
+  if (created.length) q.set("received", created.slice(0, 200).map((c) => c.tag).join(","));
+  if (tools.length) q.set("tools", tools.slice(0, 200).map((t) => t.code).join(","));
+  if (supplies) q.set("supplies", String(supplies));
+  redirect(`/purchases/${number}?${q.toString()}`);
 }

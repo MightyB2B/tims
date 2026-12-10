@@ -139,7 +139,7 @@ export const ITEM_STATUSES = [
   "ordered", "in_transit", "received", "testing", "in_stock", "for_parts", "parted_out", "listed", "sold", "scrapped",
 ] as const;
 export const TEST_RESULTS = ["untested", "working", "partial", "dead"] as const;
-export const ART_KINDS = ["console", "console_dark", "handheld", "laptop", "board", "drive", "psu", "chip", "module", "shell", "box"] as const;
+export const ART_KINDS = ["console", "console_dark", "handheld", "laptop", "board", "drive", "psu", "chip", "module", "shell", "box", "tool"] as const;
 export const LOCATION_KINDS = ["room", "shelf", "bin", "box", "other"] as const;
 
 /** A test checklist. steps is JSON: { q: string; hint?: string }[]. */
@@ -218,6 +218,8 @@ export const item = sqliteTable(
     testResult: text("test_result", { enum: TEST_RESULTS }).notNull().default("untested"),
     grade: text("grade", { enum: ["A", "B", "C", "D"] }),
     kept: bool("kept").notNull().default(false),
+    /** Bought as a part for repair jobs, not to resell. */
+    repairPart: bool("repair_part").notNull().default(false),
     quantity: integer("quantity").notNull().default(1),
     costCents: integer("cost_cents").notNull().default(0),
     coverPhotoId: text("cover_photo_id"),
@@ -251,6 +253,7 @@ export const photo = sqliteTable(
   {
     id: text("id").primaryKey(), // random UUID, also the file name
     itemId: integer("item_id").references(() => item.id, { onDelete: "cascade" }),
+    toolId: integer("tool_id").references((): AnySQLiteColumn => tool.id, { onDelete: "cascade" }),
     width: integer("width").notNull(),
     height: integer("height").notNull(),
     bytes: integer("bytes").notNull(),
@@ -258,7 +261,7 @@ export const photo = sqliteTable(
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().default(now),
   },
-  (t) => [index("photo_item_idx").on(t.itemId)],
+  (t) => [index("photo_item_idx").on(t.itemId), index("photo_tool_idx").on(t.toolId)],
 );
 
 /** Item history: drives the timeline and, later, undo. */
@@ -307,7 +310,13 @@ export const counter = sqliteTable("counter", {
 
 /* ───────────── Purchasing ───────────── */
 
-export const MARKETPLACES = ["ebay", "vinted", "facebook", "whatnot", "mercari", "local", "other"] as const;
+export const MARKETPLACES = ["ebay", "vinted", "facebook", "whatnot", "mercari", "amazon", "aliexpress", "supplier", "local", "other"] as const;
+/**
+ * What a purchase line is for. stock: things to resell (become Items). part: parts for repair jobs
+ * (become Items flagged as repair parts). tool: equipment for the bench (becomes a Tool). supply:
+ * consumables such as solder or flux (nothing to track, only the spend).
+ */
+export const LINE_KINDS = ["stock", "part", "tool", "supply"] as const;
 /** ordered → in_transit → ready (delivered) → partial → received. cancelled is set by hand. */
 export const PO_STATUSES = ["ordered", "in_transit", "ready", "partial", "received", "cancelled"] as const;
 export const CARRIERS = ["usps", "ups", "fedex", "other"] as const;
@@ -341,6 +350,7 @@ export const purchaseLine = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     poId: integer("po_id").notNull().references(() => purchaseOrder.id, { onDelete: "cascade" }),
     description: text("description").notNull(),
+    kind: text("kind", { enum: LINE_KINDS }).notNull().default("stock"),
     categoryId: integer("category_id").references(() => category.id, { onDelete: "set null" }),
     qty: integer("qty").notNull().default(1),
     unitPriceCents: integer("unit_price_cents").notNull().default(0),
@@ -372,4 +382,30 @@ export const shipment = sqliteTable(
     createdAt: ts("created_at").notNull().default(now),
   },
   (t) => [index("shipment_po_idx").on(t.poId), index("shipment_status_idx").on(t.status)],
+);
+
+/* ───────────── Tools ───────────── */
+
+/** Equipment for the bench (soldering station, scope, hot air). Bought on a purchase order or added by hand. */
+export const tool = sqliteTable(
+  "tool",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    code: text("code").notNull(), // TL-0001
+    name: text("name").notNull(),
+    brand: text("brand"),
+    serial: text("serial"),
+    notes: text("notes"),
+    quantity: integer("quantity").notNull().default(1),
+    costCents: integer("cost_cents").notNull().default(0),
+    acquiredAt: ts("acquired_at").notNull().default(now),
+    purchaseLineId: integer("purchase_line_id").references(() => purchaseLine.id, { onDelete: "set null" }),
+    locationId: integer("location_id").references(() => location.id, { onDelete: "set null" }),
+    coverPhotoId: text("cover_photo_id"),
+    retiredAt: ts("retired_at"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().default(now),
+    updatedAt: ts("updated_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("tool_code_uq").on(t.code), index("tool_purchase_line_idx").on(t.purchaseLineId)],
 );

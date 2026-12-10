@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, ClipboardCheck, Home, Kanban, Library, LayoutGrid, LogOut, QrCode, ScanLine, ScrollText, Search, Shield, ShoppingCart, Users } from "lucide-react";
+import { Boxes, ClipboardCheck, Home, Kanban, Library, LayoutGrid, LogOut, QrCode, ScanLine, ScrollText, Search, Shield, ShoppingCart, Users, Wrench } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/actions";
 import { cx } from "@/components/ui";
 
@@ -15,6 +15,7 @@ const MAIN = [
   { href: "/items", label: "Items", icon: LayoutGrid },
   { href: "/models", label: "Models", icon: Library },
   { href: "/locations", label: "Locations", icon: Boxes },
+  { href: "/tools", label: "Tools", icon: Wrench },
   { href: "/labels", label: "Labels", icon: QrCode },
 ];
 const OWNER = [

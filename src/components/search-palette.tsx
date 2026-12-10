@@ -99,7 +99,7 @@ export function SearchPalette() {
         <ul className="max-h-[50vh] overflow-y-auto p-2" role="listbox">
           {!q ? (
             <li className="px-3 py-4 text-[13px] text-mute">
-              Type a name, tag, serial, PO or order number, or a tracking number. Start with <kbd className="font-mono">po:</kbd>, <kbd className="font-mono">i:</kbd>, <kbd className="font-mono">l:</kbd>, <kbd className="font-mono">m:</kbd> or <kbd className="font-mono">ck:</kbd> to search only orders, items, locations, Models or checklists.
+              Type a name, tag, serial, PO or order number, or a tracking number. Start with <kbd className="font-mono">po:</kbd>, <kbd className="font-mono">i:</kbd>, <kbd className="font-mono">l:</kbd>, <kbd className="font-mono">tl:</kbd>, <kbd className="font-mono">m:</kbd> or <kbd className="font-mono">ck:</kbd> to search only orders, items, locations, tools, Models or checklists.
             </li>
           ) : null}
           {q && hits.length === 0 ? <li className="px-3 py-6 text-center text-[14px] text-mute">Nothing matches “{q}”.</li> : null}

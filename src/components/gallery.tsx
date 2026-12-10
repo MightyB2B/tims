@@ -4,13 +4,33 @@ import { useActionState, useState, useTransition } from "react";
 import { ImagePlus, Star, Trash2 } from "lucide-react";
 import { Art } from "@/components/art";
 import { Alert, cx } from "@/components/ui";
-import { addPhotosAction, deletePhotoAction, setCoverAction } from "../actions";
+type PhotoState = { error?: string } | undefined;
 
-export function Gallery({ tag, photos, cover, art, canEdit }: { tag: string; photos: string[]; cover: string | null; art: string | null; canEdit: boolean }) {
+/**
+ * The photo-first gallery on item and tool pages. The page passes its own server actions,
+ * already bound to the record, so the gallery never decides whose photos it changes.
+ */
+export function Gallery({
+  photos,
+  cover,
+  art,
+  canEdit,
+  onAdd,
+  onCover,
+  onRemove,
+}: {
+  photos: string[];
+  cover: string | null;
+  art: string | null;
+  canEdit: boolean;
+  onAdd: (prev: PhotoState, form: FormData) => Promise<PhotoState>;
+  onCover: (photoId: string) => Promise<void>;
+  onRemove: (photoId: string) => Promise<void>;
+}) {
   const [current, setCurrent] = useState<string | null>(cover ?? photos[0] ?? null);
   const [confirm, setConfirm] = useState(false);
   const [pending, start] = useTransition();
-  const [state, upload, uploading] = useActionState(addPhotosAction.bind(null, tag), undefined);
+  const [state, upload, uploading] = useActionState(onAdd, undefined);
   const shown = current && photos.includes(current) ? current : (cover ?? photos[0] ?? null);
 
   return (
@@ -28,7 +48,7 @@ export function Gallery({ tag, photos, cover, art, canEdit }: { tag: string; pho
         {canEdit && shown ? (
           <div className="absolute left-2.5 top-2.5 flex gap-1.5">
             {shown !== cover ? (
-              <button type="button" disabled={pending} onClick={() => start(() => setCoverAction(tag, shown))} className="flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-win px-3 text-[12.5px]">
+              <button type="button" disabled={pending} onClick={() => start(() => onCover(shown))} className="flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-win px-3 text-[12.5px]">
                 <Star className="size-3.5" aria-hidden /> Make cover
               </button>
             ) : null}
@@ -38,7 +58,7 @@ export function Gallery({ tag, photos, cover, art, canEdit }: { tag: string; pho
                 disabled={pending}
                 onClick={() =>
                   start(async () => {
-                    await deletePhotoAction(tag, shown);
+                    await onRemove(shown);
                     setConfirm(false);
                     setCurrent(null);
                   })

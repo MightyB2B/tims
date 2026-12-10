@@ -44,6 +44,11 @@ export type AuditAction =
   | "model.updated"
   | "model.deleted"
   | "item.parted_out"
+  | "tool.created"
+  | "tool.updated"
+  | "tool.retired"
+  | "tool.restored"
+  | "tool.deleted"
   | "export";
 
 /** The client IP as set by Caddy (X-Real-IP). Never trusted for authorization, only recorded. */

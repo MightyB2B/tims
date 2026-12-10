@@ -8,8 +8,8 @@ import { ancestors, childCounts, getItemByTag, inheritedEvents, itemEvents, item
 import { dateTime, MARKETPLACE, money, PART_COLORS, shortDate, STATUS, TEST } from "@/lib/labels";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
-import { deleteItemAction, setStatusAction } from "../actions";
-import { Gallery } from "./gallery";
+import { addPhotosAction, deleteItemAction, deletePhotoAction, setCoverAction, setStatusAction } from "../actions";
+import { Gallery } from "@/components/gallery";
 import { purchaseOfLine } from "@/lib/purchasing";
 import { getModel, itemRuns, modelLabel, openRun } from "@/lib/test-data";
 import { runCounts } from "@/lib/testing";
@@ -83,6 +83,7 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
         {st ? <Pill tone={st.tone}>{st.label}</Pill> : null}
         {tr && it.testResult !== "untested" ? <Pill tone={tr.tone}>{tr.label}</Pill> : null}
         {it.grade ? <Pill>Grade {it.grade}</Pill> : null}
+        {it.repairPart ? <Pill>Repair part</Pill> : null}
       </div>
       <div className="mb-5 flex flex-wrap gap-x-5 gap-y-1 text-[13.5px] text-mute">
         <span>
@@ -152,7 +153,15 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
       </div>
 
       <div className="mb-4 grid gap-4 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <Gallery tag={it.tag} photos={photos.map((p) => p.id)} cover={it.coverPhotoId} art={row.art} canEdit={canEdit} />
+        <Gallery
+          photos={photos.map((p) => p.id)}
+          cover={it.coverPhotoId}
+          art={row.art}
+          canEdit={canEdit}
+          onAdd={addPhotosAction.bind(null, it.tag)}
+          onCover={setCoverAction.bind(null, it.tag)}
+          onRemove={deletePhotoAction.bind(null, it.tag)}
+        />
         <div className="grid content-start gap-4">
           <Card title="Journey" aside={step >= 0 ? JOURNEY[step].label : undefined}>
             <div className="mb-1.5 flex gap-1">
