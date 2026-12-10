@@ -2,10 +2,10 @@ import { notFound } from "next/navigation";
 import { QrCode } from "lucide-react";
 import { Qr } from "@/components/qr";
 import { Alert, ButtonLink, PageHead } from "@/components/ui";
-import { env } from "@/lib/env";
 import { money, PAYMENT_KIND, shortDate, TICKET_STATUS } from "@/lib/labels";
 import { requireUser } from "@/lib/session";
 import { getTicket, redact, shopSettings } from "@/lib/storefront";
+import { statusLinkFor } from "@/lib/status-link";
 import { hasRole } from "@/lib/roles";
 import { PrintButton } from "../../../../labels/print/print-button";
 import { deviceName } from "../../../bits";
@@ -26,7 +26,7 @@ const longDate = (d: Date) => d.toLocaleDateString("en-US", { year: "numeric", m
 
 /**
  * The customer's copy: 80 mm wide for thermal receipt printers, and clean on Letter paper too.
- * Its QR code opens the ticket when the customer brings it back.
+ * Its QR code opens the customer's read-only status page; staff scanning it are taken to the ticket.
  */
 export default async function ReceiptPage({ params, searchParams }: PageProps<"/store/tickets/[code]/receipt">) {
   const user = await requireUser();
@@ -130,7 +130,8 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
         {shop["shop.terms"] ? <p className="border-t border-dashed border-black pt-[2mm] text-[7.5pt] leading-tight">{shop["shop.terms"]}</p> : null}
 
         <footer className="mt-[3mm] grid justify-items-center gap-[1mm] text-center">
-          <Qr value={`${env.baseURL}/s/${t.code}`} size={120} className="h-[30mm] w-[30mm]" />
+          <Qr value={await statusLinkFor(t)} size={120} className="h-[30mm] w-[30mm]" />
+          <div className="text-[8pt] font-bold">Scan to see how your repair is going</div>
           <div className="text-[8pt]">Bring this receipt to collect your device.</div>
         </footer>
       </article>

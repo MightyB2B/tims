@@ -59,7 +59,7 @@ The test result is a separate field: Untested, Working, Partial or Dead. There's
 **Repair (Storefront)**
 1. Search for the customer by name, phone, email, serial, IMEI or ticket number. If nothing matches, add them from what was typed.
 2. Pick or add the device, then check it in: the problem, condition photos, accessories, estimate, deposit and promised date.
-3. Print the receipt. Its QR code opens the ticket.
+3. Print the receipt. Its QR code opens a read-only status page for the customer, and the ticket for staff who scan it.
 4. Take parts from stock, or order them on a purchase order linked to the ticket. Record labour and payments, mark it Ready, then Collected.
 
 **Budget**
