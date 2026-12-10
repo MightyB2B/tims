@@ -1,7 +1,8 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, lt, ne, notInArray, or, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { category, item, purchaseLine, purchaseOrder, shipment, type PO_STATUSES } from "@/db/schema";
+import { contains } from "@/db/contains";
+import { category, item, purchaseLine, purchaseOrder, shipment, tool, type LINE_KINDS, type PO_STATUSES } from "@/db/schema";
 import { allocateExtras } from "@/lib/landed-cost";
 import { carrierConfigured, trackWithCarrier } from "@/lib/carriers/client";
 import type { Carrier } from "@/lib/carriers/detect";
@@ -34,30 +35,35 @@ export async function getPurchase(number: string) {
   const lineIds = lines.map((l) => l.line.id);
   const items = lineIds.length
     ? await db
-        .select({ id: item.id, tag: item.tag, name: item.name, status: item.status, testResult: item.testResult, costCents: item.costCents, quantity: item.quantity, coverPhotoId: item.coverPhotoId, purchaseLineId: item.purchaseLineId, art: category.art })
+        .select({ id: item.id, tag: item.tag, name: item.name, status: item.status, testResult: item.testResult, costCents: item.costCents, quantity: item.quantity, coverPhotoId: item.coverPhotoId, purchaseLineId: item.purchaseLineId, repairPart: item.repairPart, art: category.art })
         .from(item)
         .leftJoin(category, eq(item.categoryId, category.id))
         .where(inArray(item.purchaseLineId, lineIds))
         .orderBy(asc(item.id))
     : [];
-  return { po, lines, shipments, items };
+  const tools = lineIds.length ? await db.select().from(tool).where(inArray(tool.purchaseLineId, lineIds)).orderBy(asc(tool.id)) : [];
+  return { po, lines, shipments, items, tools };
 }
 
 export type PurchaseCard = Awaited<ReturnType<typeof listPurchases>>[number];
 
 /** Orders with what a card needs: totals, counts, a picture and the most advanced parcel. */
-export async function listPurchases(f: { statuses?: PoStatus[]; limit?: number } = {}) {
+export async function listPurchases(f: { statuses?: PoStatus[]; kinds?: (typeof LINE_KINDS)[number][]; q?: string; limit?: number } = {}) {
+  const where = [];
+  if (f.statuses?.length) where.push(inArray(purchaseOrder.status, f.statuses));
+  if (f.kinds?.length) where.push(inArray(purchaseOrder.id, db.select({ id: purchaseLine.poId }).from(purchaseLine).where(inArray(purchaseLine.kind, f.kinds))));
+  if (f.q) where.push(purchaseMatches(f.q.slice(0, 80)));
   const pos = await db
     .select()
     .from(purchaseOrder)
-    .where(f.statuses?.length ? inArray(purchaseOrder.status, f.statuses) : undefined)
+    .where(where.length ? and(...where) : undefined)
     .orderBy(desc(purchaseOrder.orderedAt), desc(purchaseOrder.id))
     .limit(f.limit ?? 200);
   if (!pos.length) return [];
   const ids = pos.map((p) => p.id);
   const [lines, ships, covers] = await Promise.all([
     db
-      .select({ poId: purchaseLine.poId, description: purchaseLine.description, qty: purchaseLine.qty, receivedQty: purchaseLine.receivedQty, unitPriceCents: purchaseLine.unitPriceCents, art: category.art })
+      .select({ poId: purchaseLine.poId, description: purchaseLine.description, kind: purchaseLine.kind, qty: purchaseLine.qty, receivedQty: purchaseLine.receivedQty, unitPriceCents: purchaseLine.unitPriceCents, art: category.art })
       .from(purchaseLine)
       .leftJoin(category, eq(purchaseLine.categoryId, category.id))
       .where(inArray(purchaseLine.poId, ids))
@@ -81,12 +87,24 @@ export async function listPurchases(f: { statuses?: PoStatus[]; limit?: number }
       units: ls.reduce((s, l) => s + l.qty, 0),
       received: ls.reduce((s, l) => s + l.receivedQty, 0),
       totalCents: goods + po.shippingCents + po.feesCents + po.taxCents,
-      art: ls[0]?.art ?? "box",
+      art: ls[0]?.kind === "tool" ? "tool" : (ls[0]?.art ?? "box"),
       photo: covers.find((c) => c.poId === po.id)?.photo ?? null,
       shipment: leadShipment(ss),
       shipments: ss.length,
     };
   });
+}
+
+/** An order matches on its number, the marketplace's order number, seller, notes, any line or any tracking number. */
+function purchaseMatches(q: string) {
+  return or(
+    contains(purchaseOrder.number, q),
+    contains(purchaseOrder.orderRef, q),
+    contains(purchaseOrder.seller, q),
+    contains(purchaseOrder.notes, q),
+    inArray(purchaseOrder.id, db.select({ id: purchaseLine.poId }).from(purchaseLine).where(contains(purchaseLine.description, q))),
+    inArray(purchaseOrder.id, db.select({ id: shipment.poId }).from(shipment).where(contains(shipment.trackingNumber, q))),
+  );
 }
 
 const SHIP_RANK = { unknown: 0, pre_transit: 1, in_transit: 2, exception: 3, out_for_delivery: 4, delivered: 5 } as const;

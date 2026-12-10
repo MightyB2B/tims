@@ -15,6 +15,11 @@ const FILTERS = [
   { key: "2fa", label: "Two-step", like: "2fa.%" },
   { key: "password", label: "Passwords", like: "password.%" },
   { key: "purchase", label: "Purchases", like: "purchase.%" },
+  { key: "tool", label: "Tools", like: "tool.%" },
+  { key: "customer", label: "Customers", like: "customer.%" },
+  { key: "ticket", label: "Repairs", like: "ticket.%" },
+  { key: "expense", label: "Expenses", like: "expense.%" },
+  { key: "export", label: "Exports", like: "export" },
   { key: "item", label: "Deletions", like: "%.deleted" }, // items, locations and purchases
 ];
 

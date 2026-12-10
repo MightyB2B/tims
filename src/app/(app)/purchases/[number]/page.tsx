@@ -1,18 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExternalLink, PackageCheck, Pencil, Printer, RefreshCw, Trash2 } from "lucide-react";
+import { inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { repairTicket } from "@/db/schema";
+import { ExternalLink, PackageCheck, Pencil, Printer, RefreshCw, Trash2, Wrench } from "lucide-react";
 import { Art } from "@/components/art";
 import { ItemCard, ItemGrid } from "@/components/item-card";
 import { Alert, Button, ButtonLink, Card, Pill } from "@/components/ui";
 import { carrierConfigured } from "@/lib/carriers/client";
 import { CARRIER_LABEL, carrierTrackingUrl, type Carrier } from "@/lib/carriers/detect";
-import { dateTime, MARKETPLACE, money, PART_COLORS, PO_STATUS, shortDate, SHIP_STATUS } from "@/lib/labels";
+import { dateTime, LINE_KIND, MARKETPLACE, money, PART_COLORS, PO_STATUS, shortDate, SHIP_STATUS } from "@/lib/labels";
 import { unitLandedCosts } from "@/lib/landed-cost";
 import { getPurchase, parseEvents } from "@/lib/purchasing";
 import { purchaseRollup } from "@/lib/sales";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
-import { TAG_RE } from "@/lib/inventory";
+import { TAG_RE, TOOL_RE } from "@/lib/inventory";
+import { ToolCard } from "@/components/tool-card";
 import { cancelPurchaseAction, checkShipmentAction, deletePurchaseAction, setShipmentStatusAction } from "../actions";
 
 export async function generateMetadata({ params }: PageProps<"/purchases/[number]">) {
@@ -26,7 +30,9 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
   const sp = await searchParams;
   const p = await getPurchase(number);
   if (!p) notFound();
-  const { po, lines, shipments, items } = p;
+  const ticketIds = [...new Set(p.lines.map((l) => l.line.ticketId).filter((x): x is number => x !== null))];
+  const ticketCodes = new Map((ticketIds.length ? await db.select({ id: repairTicket.id, code: repairTicket.code }).from(repairTicket).where(inArray(repairTicket.id, ticketIds)) : []).map((t) => [t.id, t.code]));
+  const { po, lines, shipments, items, tools } = p;
   const roll = items.length ? await purchaseRollup(po.id) : null;
 
   const goods = lines.reduce((s, l) => s + l.line.unitPriceCents * l.line.qty, 0);
@@ -36,6 +42,10 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
   const st = PO_STATUS[po.status];
   const open = po.status !== "received" && po.status !== "cancelled";
   const received = typeof sp.received === "string" ? sp.received.split(",").filter((t) => TAG_RE.test(t)) : [];
+  const receivedTools = typeof sp.tools === "string" ? sp.tools.split(",").filter((t) => TOOL_RE.test(t)) : [];
+  const receivedSupplies = typeof sp.supplies === "string" ? Math.max(0, Math.min(100000, Number(sp.supplies) || 0)) : 0;
+  const receivedParts = new Set(items.filter((i) => i.repairPart).map((i) => i.tag));
+  const toTest = received.filter((t) => !receivedParts.has(t)).length;
   const error = typeof sp.error === "string" ? sp.error.slice(0, 200) : null;
 
   const parts = [
@@ -84,13 +94,23 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
         ) : null}
       </div>
 
-      {received.length ? (
+      {received.length || receivedTools.length || receivedSupplies ? (
         <div className="mb-4">
           <Alert tone="ok">
-            Received {received.length} {received.length === 1 ? "item" : "items"}. They&apos;re in the testing queue.{" "}
-            <Link href={`/labels/print?items=${received.join(",")}`} className="inline-flex items-center gap-1 font-semibold underline">
-              <Printer className="size-3.5" aria-hidden /> Print their labels
-            </Link>
+            Received{" "}
+            {[
+              received.length ? `${received.length} ${received.length === 1 ? "item" : "items"}` : null,
+              receivedTools.length ? `${receivedTools.length} ${receivedTools.length === 1 ? "tool" : "tools"}` : null,
+              receivedSupplies ? `${receivedSupplies} ${receivedSupplies === 1 ? "supply" : "supplies"}` : null,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            .{toTest ? <> {toTest === received.length ? (toTest === 1 ? "It's" : "They're") : `${toTest} of them ${toTest === 1 ? "is" : "are"}`} in the testing queue.</> : null}{" "}
+            {received.length || receivedTools.length ? (
+              <Link href={`/labels/print?${new URLSearchParams({ ...(received.length ? { items: received.join(",") } : {}), ...(receivedTools.length ? { tools: receivedTools.join(",") } : {}) })}`} className="inline-flex items-center gap-1 font-semibold underline">
+                <Printer className="size-3.5" aria-hidden /> Print their labels
+              </Link>
+            ) : null}
           </Alert>
         </div>
       ) : null}
@@ -111,11 +131,21 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
                 return (
                   <li key={line.id} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3">
                     <div className="studio grid aspect-square place-items-center rounded-xl">
-                      <Art kind={art} className="w-[70%]" />
+                      <Art kind={line.kind === "tool" ? "tool" : art} className="w-[70%]" />
                     </div>
                     <div className="min-w-0">
                       <b className="block truncate text-[14px] font-medium">{line.description}</b>
                       <span className="block text-[12.5px] text-mute">
+                        {line.kind !== "stock" ? <>{LINE_KIND[line.kind]?.label} · </> : null}
+                        {line.ticketId && ticketCodes.has(line.ticketId) ? (
+                          <>
+                            for{" "}
+                            <Link href={`/store/tickets/${ticketCodes.get(line.ticketId)}`} className="font-mono hover:underline">
+                              {ticketCodes.get(line.ticketId)}
+                            </Link>{" "}
+                            ·{" "}
+                          </>
+                        ) : null}
                         {line.qty} × {money(line.unitPriceCents)}
                         {categoryName ? ` · ${categoryName}` : ""}
                       </span>
@@ -143,6 +173,19 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
                   <ItemCard key={it.id} it={it} />
                 ))}
               </ItemGrid>
+            </Card>
+          ) : null}
+
+          {tools.length ? (
+            <Card title="Tools from this order" aside={`${tools.length}`}>
+              <ItemGrid>
+                {tools.map((t) => (
+                  <ToolCard key={t.id} t={t} />
+                ))}
+              </ItemGrid>
+              <Link href="/tools" className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-mute hover:text-ink">
+                <Wrench className="size-3.5" aria-hidden /> All tools
+              </Link>
             </Card>
           ) : null}
 
@@ -310,7 +353,7 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
                 ) : null}
                 {got > 0 ? <p className="text-[13px] text-mute">Items have been received from this order, so it stays on record.</p> : null}
               </div>
-              {user.role === "owner" && items.length === 0 && got === 0 ? (
+              {user.role === "owner" && items.length === 0 && tools.length === 0 && got === 0 ? (
                 <form action={deletePurchaseAction.bind(null, po.number)} className="mt-4 border-t border-line pt-3">
                   <details>
                     <summary className="cursor-pointer text-[13px] text-mute">Delete this order</summary>

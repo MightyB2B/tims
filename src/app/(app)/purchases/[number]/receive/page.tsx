@@ -28,7 +28,8 @@ export default async function ReceivePage({ params }: PageProps<"/purchases/[num
         lines={p.lines.map(({ line, art }) => ({
           id: line.id,
           description: line.description,
-          art,
+          kind: line.kind,
+          art: line.kind === "tool" ? "tool" : art,
           qty: line.qty,
           receivedQty: line.receivedQty,
           unitCosts: unitLandedCosts(line, line.allocatedCents),

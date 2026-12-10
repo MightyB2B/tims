@@ -198,7 +198,8 @@ export async function setStatusAction(tag: string, form: FormData) {
   const status = z.enum(ITEM_STATUSES).safeParse(form.get("status"));
   const current = await getItemByTag(tag);
   if (!status.success || !current) return;
-  if (current.item.status === status.data) return;
+  // "Used in repair" is set by adding the part to a repair ticket, and items leave it by being taken off one.
+  if (current.item.status === status.data || status.data === "used" || current.item.status === "used") return;
   await db.update(item).set({ status: status.data, updatedAt: new Date() }).where(eq(item.id, current.item.id));
   await logEvent(current.item.id, "status", `Status: ${STATUS[current.item.status]?.label} → ${STATUS[status.data]?.label}`, user.id);
   revalidatePath(`/items/${tag}`);

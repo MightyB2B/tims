@@ -15,7 +15,7 @@ import { requireUser } from "@/lib/session";
 
 export const metadata = { title: "Home" };
 
-const GONE = ["sold", "scrapped", "parted_out"] as const;
+const GONE = ["sold", "scrapped", "parted_out", "used"] as const;
 
 /** The pipeline strip: where things are, left to right, in their status colours. */
 const FLOW = [

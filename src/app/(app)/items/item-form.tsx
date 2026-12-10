@@ -15,7 +15,7 @@ const PREVIEW_PX = 240;
  * canvas, so no URL or other string from the file ever reaches the DOM. Files the browser can't
  * decode (HEIC on some browsers) leave an empty tile; the server still accepts and converts them.
  */
-function PhotoPreview({ file }: { file: File }) {
+export function PhotoPreview({ file }: { file: File }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let cancelled = false;

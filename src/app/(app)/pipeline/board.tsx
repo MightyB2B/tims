@@ -6,7 +6,7 @@ import { DndContext, type DragEndEvent, DragOverlay, PointerSensor, TouchSensor,
 import { Art } from "@/components/art";
 import { Alert, cx } from "@/components/ui";
 import { money, STATUS, TEST } from "@/lib/labels";
-import { ITEM_LANES, type ItemLane } from "@/lib/pipeline";
+import { type DoneTarget, type ItemLane, MOVE_TARGETS, type MoveTarget } from "@/lib/pipeline";
 import { moveItemAction } from "./actions";
 
 export type BoardItem = {
@@ -20,23 +20,26 @@ export type BoardItem = {
   status: string;
 };
 
-type Lane = { status: ItemLane; items: BoardItem[]; count: number; cents: number };
+type Lane = { status: ItemLane; items: BoardItem[]; count: number };
+type Done = { status: DoneTarget; count: number };
 
 /** Colour means status: the lane's top edge uses the status colour. */
-const LANE_EDGE: Record<ItemLane, string> = {
+const LANE_EDGE: Record<MoveTarget, string> = {
   received: "border-t-line",
   testing: "border-t-amb",
   in_stock: "border-t-acc",
   for_parts: "border-t-red",
 };
 
-export function Board({ orderLanes, lanes: initial, canEdit, perLane }: { orderLanes: ReactNode; lanes: Lane[]; canEdit: boolean; perLane: number }) {
+export function Board({ orderLanes, lanes: initial, done: initialDone, canEdit, perLane }: { orderLanes: ReactNode; lanes: Lane[]; done: Done[]; canEdit: boolean; perLane: number }) {
   // Local copy for instant feedback; the server's answer replaces it on the next render.
   const [lanes, setLanes] = useState(initial);
+  const [done, setDone] = useState(initialDone);
   const [seen, setSeen] = useState(initial);
   if (initial !== seen) {
     setSeen(initial);
     setLanes(initial);
+    setDone(initialDone);
   }
   const [active, setActive] = useState<BoardItem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,31 +49,33 @@ export function Board({ orderLanes, lanes: initial, canEdit, perLane }: { orderL
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 6 } }),
   );
 
-  function move(tag: string, to: ItemLane) {
+  function move(tag: string, to: MoveTarget) {
     const from = lanes.find((l) => l.items.some((i) => i.tag === tag));
     if (!from || from.status === to) return;
     const it = from.items.find((i) => i.tag === tag)!;
-    const before = lanes;
+    const before = { lanes, done };
     setError(null);
     setLanes((ls) =>
       ls.map((l) =>
         l.status === from.status
-          ? { ...l, items: l.items.filter((i) => i.tag !== tag), count: l.count - 1, cents: l.cents - it.costCents }
+          ? { ...l, items: l.items.filter((i) => i.tag !== tag), count: l.count - 1 }
           : l.status === to
-            ? { ...l, items: [{ ...it, status: to }, ...l.items], count: l.count + 1, cents: l.cents + it.costCents }
+            ? { ...l, items: [{ ...it, status: to }, ...l.items], count: l.count + 1 }
             : l,
       ),
     );
+    setDone((ds) => ds.map((d) => (d.status === to ? { ...d, count: d.count + 1 } : d)));
+    const undo = (msg: string) => {
+      setLanes(before.lanes);
+      setDone(before.done);
+      setError(msg);
+    };
     startTransition(async () => {
       try {
         const r = await moveItemAction(tag, to);
-        if (!r.ok) {
-          setLanes(before);
-          setError(r.error);
-        }
+        if (!r.ok) undo(r.error);
       } catch {
-        setLanes(before);
-        setError("Couldn't move it. Check your connection and try again.");
+        undo("Couldn't move it. Check your connection and try again.");
       }
     });
   }
@@ -78,10 +83,8 @@ export function Board({ orderLanes, lanes: initial, canEdit, perLane }: { orderL
   function onDragEnd(e: DragEndEvent) {
     setActive(null);
     const to = e.over?.id;
-    if (typeof to === "string" && (ITEM_LANES as readonly string[]).includes(to)) move(String(e.active.id), to as ItemLane);
+    if (typeof to === "string" && (MOVE_TARGETS as readonly string[]).includes(to)) move(String(e.active.id), to as MoveTarget);
   }
-
-  const max = Math.max(1, ...lanes.map((l) => l.cents));
 
   return (
     <>
@@ -91,6 +94,7 @@ export function Board({ orderLanes, lanes: initial, canEdit, perLane }: { orderL
         </div>
       ) : null}
       <DndContext
+        id="pipeline-board"
         sensors={sensors}
         onDragStart={(e) => setActive(lanes.flatMap((l) => l.items).find((i) => i.tag === e.active.id) ?? null)}
         onDragCancel={() => setActive(null)}
@@ -102,8 +106,9 @@ export function Board({ orderLanes, lanes: initial, canEdit, perLane }: { orderL
         <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-4 md:-mx-8 md:px-8">
           {orderLanes}
           {lanes.map((l) => (
-            <ItemLaneColumn key={l.status} lane={l} max={max} canEdit={canEdit} perLane={perLane} onMove={move} />
+            <ItemLaneColumn key={l.status} lane={l} canEdit={canEdit} perLane={perLane} onMove={move} />
           ))}
+          <DoneStrip done={done} canEdit={canEdit} />
         </div>
         <DragOverlay dropAnimation={null}>{active ? <Card it={active} lifted /> : null}</DragOverlay>
       </DndContext>
@@ -111,7 +116,7 @@ export function Board({ orderLanes, lanes: initial, canEdit, perLane }: { orderL
   );
 }
 
-function ItemLaneColumn({ lane, max, canEdit, perLane, onMove }: { lane: Lane; max: number; canEdit: boolean; perLane: number; onMove: (tag: string, to: ItemLane) => void }) {
+function ItemLaneColumn({ lane, canEdit, perLane, onMove }: { lane: Lane; canEdit: boolean; perLane: number; onMove: (tag: string, to: MoveTarget) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: lane.status, disabled: !canEdit });
   const label = STATUS[lane.status].label;
   return (
@@ -121,18 +126,12 @@ function ItemLaneColumn({ lane, max, canEdit, perLane, onMove }: { lane: Lane; m
       className={cx("flex min-w-[220px] flex-1 basis-0 flex-col rounded-2xl border border-t-[3px] bg-panel/60 transition", LANE_EDGE[lane.status], isOver ? "border-acc bg-accbg/40" : "border-line")}
     >
       <header className="px-3 pb-2 pt-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-[14px] font-semibold">
-            <Link href={`/items?status=${lane.status}`} className="hover:underline">
-              {label}
-            </Link>{" "}
-            <span className="font-normal text-mute">{lane.count}</span>
-          </h2>
-          <span className="text-[12px] tabular-nums text-mute">{money(lane.cents)}</span>
-        </div>
-        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-line/60" role="img" aria-label={`${money(lane.cents)} of stock value`}>
-          <span className="block h-full rounded-full bg-ink/40" style={{ width: `${(lane.cents / max) * 100}%` }} />
-        </div>
+        <h2 className="text-[14px] font-semibold">
+          <Link href={`/items?status=${lane.status}`} className="hover:underline">
+            {label}
+          </Link>{" "}
+          <span className="font-normal text-mute">{lane.count}</span>
+        </h2>
       </header>
       <div className="grid min-h-24 content-start gap-2 px-2 pb-2">
         {lane.items.length ? lane.items.map((it) => <DraggableCard key={it.tag} it={it} canEdit={canEdit} onMove={onMove} />) : <p className="px-1 py-6 text-center text-[13px] text-mute">{canEdit ? "Drop items here" : "Nothing here"}</p>}
@@ -146,7 +145,35 @@ function ItemLaneColumn({ lane, max, canEdit, perLane, onMove }: { lane: Lane; m
   );
 }
 
-function DraggableCard({ it, canEdit, onMove }: { it: BoardItem; canEdit: boolean; onMove: (tag: string, to: ItemLane) => void }) {
+/** Where finished items go. Drop targets with a count only, so the board never fills up with stock. */
+function DoneStrip({ done, canEdit }: { done: Done[]; canEdit: boolean }) {
+  return (
+    <section aria-label="Done" className="flex w-[180px] flex-none flex-col gap-2">
+      <h2 className="px-1 pt-3 text-[14px] font-semibold">Done</h2>
+      {done.map((d) => (
+        <DoneTargetBox key={d.status} d={d} canEdit={canEdit} />
+      ))}
+    </section>
+  );
+}
+
+function DoneTargetBox({ d, canEdit }: { d: Done; canEdit: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id: d.status, disabled: !canEdit });
+  const label = STATUS[d.status].label;
+  return (
+    <div
+      ref={setNodeRef}
+      className={cx("flex min-h-24 flex-col justify-center gap-1 rounded-2xl border border-t-[3px] bg-panel/60 px-3 py-3 transition", LANE_EDGE[d.status], isOver ? "border-acc bg-accbg/40" : "border-line")}
+    >
+      <Link href={`/items?status=${d.status}`} className="text-[14px] font-semibold hover:underline">
+        {label} <span className="font-normal text-mute">{d.count}</span>
+      </Link>
+      {canEdit ? <span className="text-[12px] text-mute">Drop here when it&apos;s done</span> : null}
+    </div>
+  );
+}
+
+function DraggableCard({ it, canEdit, onMove }: { it: BoardItem; canEdit: boolean; onMove: (tag: string, to: MoveTarget) => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: it.tag, disabled: !canEdit });
   // A drag that ends over the card itself must not also open it.
   const dragged = useRef(false);
@@ -171,12 +198,12 @@ function DraggableCard({ it, canEdit, onMove }: { it: BoardItem; canEdit: boolea
               <select
                 aria-label={`Move ${it.tag} to`}
                 value={it.status}
-                onChange={(e) => onMove(it.tag, e.target.value as ItemLane)}
+                onChange={(e) => onMove(it.tag, e.target.value as MoveTarget)}
                 onPointerDown={(e) => e.stopPropagation()}
                 onKeyDown={(e) => e.stopPropagation()}
                 className="min-h-8 flex-1 rounded-md border border-line bg-bg px-1.5 text-[12px]"
               >
-                {ITEM_LANES.map((s) => (
+                {MOVE_TARGETS.map((s) => (
                   <option key={s} value={s}>
                     {STATUS[s].label}
                   </option>

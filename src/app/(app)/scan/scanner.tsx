@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, CameraOff, MapPin, X } from "lucide-react";
 import { Alert, Button, Input } from "@/components/ui";
@@ -14,6 +15,7 @@ type Logged = Extract<ScanResult, { kind: "item" }> & { at: number };
  * or a USB or Bluetooth scanner, which types into the box.
  */
 export function Scanner({ initialTarget }: { initialTarget: { code: string; path: string } | null }) {
+  const router = useRouter();
   const [target, setTarget] = useState(initialTarget);
   const [log, setLog] = useState<Logged[]>([]);
   const [msg, setMsg] = useState<{ tone: "ok" | "err" | "info"; text: string } | null>(null);
@@ -43,7 +45,10 @@ export function Scanner({ initialTarget }: { initialTarget: { code: string; path
     try {
       const r = await scanAction(raw, targetRef.current?.code ?? null);
       if (r.kind === "error") setMsg({ tone: "err", text: r.message });
-      else if (r.kind === "location") {
+      else if (r.kind === "open") {
+        setMsg({ tone: "info", text: `Opening ${r.code}…` });
+        router.push(r.href);
+      } else if (r.kind === "location") {
         targetRef.current = { code: r.code, path: r.path };
         setTarget(targetRef.current);
         setMsg({ tone: "info", text: `Now moving items into ${r.path}. Scan them one by one.` });
@@ -68,7 +73,7 @@ export function Scanner({ initialTarget }: { initialTarget: { code: string; path
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     if (!camOn) return;
@@ -192,7 +197,7 @@ export function Scanner({ initialTarget }: { initialTarget: { code: string; path
             {log.map((l) => (
               <li key={l.tag} className="flex items-center gap-3 rounded-lg border border-line p-2">
                 <span className={`size-2.5 flex-none rounded-full ${l.moved ? "bg-acc" : "bg-mute/40"}`} aria-hidden />
-                <Link href={`/items/${l.tag}`} className="min-w-0 flex-1">
+                <Link href={l.href} className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-medium">{l.name}</span>
                   <span className="block truncate text-[12px] text-mute">
                     {l.tag} · {l.moved ? `moved to ${l.path}` : l.already ? "already there" : l.path || "no location"}

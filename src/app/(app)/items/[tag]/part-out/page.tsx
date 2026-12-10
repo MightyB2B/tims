@@ -19,7 +19,7 @@ export default async function PartOutPage({ params }: PageProps<"/items/[tag]/pa
   const row = await getItemByTag((await params).tag.toUpperCase());
   if (!row) notFound();
   const it = row.item;
-  if (["parted_out", "sold", "scrapped"].includes(it.status)) redirect(`/items/${it.tag}`);
+  if (["parted_out", "sold", "scrapped", "used"].includes(it.status)) redirect(`/items/${it.tag}`);
 
   const [cats, locs, m, allocated] = await Promise.all([
     listCategories(),

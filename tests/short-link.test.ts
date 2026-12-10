@@ -6,6 +6,9 @@ test("a QR label leads to its location or item, case-insensitively", () => {
   assert.equal(shortLinkPath("L-0012"), "/locations/L-0012");
   assert.equal(shortLinkPath("ps2-0042"), "/items/PS2-0042");
   assert.equal(shortLinkPath("not a code"), "/");
+  assert.equal(shortLinkPath("tl-0003"), "/tools/TL-0003");
+  assert.equal(shortLinkPath("RT-0001"), "/store/tickets/RT-0001");
+  assert.equal(shortLinkPath("CU-0002"), "/store/customers/CU-0002");
 });
 
 test("short-link redirects stay on the host the phone used", () => {

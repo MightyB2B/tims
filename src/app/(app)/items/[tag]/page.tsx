@@ -8,8 +8,8 @@ import { ancestors, childCounts, getItemByTag, inheritedEvents, itemEvents, item
 import { dateTime, MARKETPLACE, money, PART_COLORS, shortDate, STATUS, TEST } from "@/lib/labels";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
-import { deleteItemAction, setStatusAction } from "../actions";
-import { Gallery } from "./gallery";
+import { addPhotosAction, deleteItemAction, deletePhotoAction, setCoverAction, setStatusAction } from "../actions";
+import { Gallery } from "@/components/gallery";
 import { purchaseOfLine } from "@/lib/purchasing";
 import { getModel, itemRuns, modelLabel, openRun } from "@/lib/test-data";
 import { runCounts } from "@/lib/testing";
@@ -28,7 +28,7 @@ const JOURNEY = [
   { label: "Received", statuses: ["received"] },
   { label: "Tested", statuses: ["testing"] },
   { label: "Stocked", statuses: ["in_stock", "for_parts", "listed"] },
-  { label: "Done", statuses: ["parted_out", "sold", "scrapped"] },
+  { label: "Done", statuses: ["parted_out", "sold", "scrapped", "used"] },
 ];
 
 export default async function ItemPage({ params, searchParams }: PageProps<"/items/[tag]">) {
@@ -47,10 +47,10 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
   const lastRun = runs.find((r) => r.finishedAt) ?? null;
   const lastCounts = lastRun ? runCounts(lastRun.steps) : null;
   const partedOut = typeof sp.partedOut === "string" ? sp.partedOut.split(",").filter(Boolean).slice(0, 200) : [];
-  const canPartOut = !["parted_out", "sold", "scrapped"].includes(it.status);
+  const canPartOut = !["parted_out", "sold", "scrapped", "used"].includes(it.status);
   const family = children.length ? familyRollup(it.id) : null;
   const profit = itemProfit(it);
-  const canSell = !["parted_out", "scrapped", "ordered", "in_transit"].includes(it.status);
+  const canSell = !["parted_out", "scrapped", "ordered", "in_transit", "used"].includes(it.status);
   const today = new Date().toISOString().slice(0, 10);
   const locPath = locationPath(locs, it.locationId);
   const st = STATUS[it.status];
@@ -83,6 +83,7 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
         {st ? <Pill tone={st.tone}>{st.label}</Pill> : null}
         {tr && it.testResult !== "untested" ? <Pill tone={tr.tone}>{tr.label}</Pill> : null}
         {it.grade ? <Pill>Grade {it.grade}</Pill> : null}
+        {it.repairPart ? <Pill>Repair part</Pill> : null}
       </div>
       <div className="mb-5 flex flex-wrap gap-x-5 gap-y-1 text-[13.5px] text-mute">
         <span>
@@ -134,9 +135,10 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
             <ButtonLink href={`/items/new?parent=${it.tag}`} variant="ghost">
               <Plus className="size-4" aria-hidden /> Add pulled part
             </ButtonLink>
+            {it.status !== "used" ? (
             <form action={setStatusAction.bind(null, it.tag)} className="flex gap-2">
               <select name="status" defaultValue={it.status} aria-label="Status" className="h-11 rounded-lg border border-line bg-bg px-3 text-[14px]">
-                {Object.entries(STATUS).map(([k, s]) => (
+                {Object.entries(STATUS).filter(([k]) => k !== "used").map(([k, s]) => (
                   <option key={k} value={k}>
                     {s.label}
                   </option>
@@ -144,6 +146,7 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
               </select>
               <button className="min-h-11 rounded-xl border border-line px-3 text-[14px] font-medium hover:bg-panel">Set</button>
             </form>
+            ) : null}
           </>
         ) : null}
         <ButtonLink href={`/labels/print?items=${it.tag}`} variant="ghost">
@@ -152,7 +155,15 @@ export default async function ItemPage({ params, searchParams }: PageProps<"/ite
       </div>
 
       <div className="mb-4 grid gap-4 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <Gallery tag={it.tag} photos={photos.map((p) => p.id)} cover={it.coverPhotoId} art={row.art} canEdit={canEdit} />
+        <Gallery
+          photos={photos.map((p) => p.id)}
+          cover={it.coverPhotoId}
+          art={row.art}
+          canEdit={canEdit}
+          onAdd={addPhotosAction.bind(null, it.tag)}
+          onCover={setCoverAction.bind(null, it.tag)}
+          onRemove={deletePhotoAction.bind(null, it.tag)}
+        />
         <div className="grid content-start gap-4">
           <Card title="Journey" aside={step >= 0 ? JOURNEY[step].label : undefined}>
             <div className="mb-1.5 flex gap-1">

@@ -41,6 +41,7 @@ export type Rollup = {
  * - sold items count their net sale less their cost;
  * - scrapped items write their cost off;
  * - a parted-out item writes off only the cost its parts didn't take;
+ * - an item used in a repair has left stock; its cost is the repair ticket's now;
  * - anything else still holds its cost in stock.
  */
 export function rollup(nodes: ProfitNode[]): Rollup {
@@ -57,6 +58,8 @@ export function rollup(nodes: ProfitNode[]): Rollup {
     } else if (n.status === "scrapped") {
       r.writtenOffCents += n.costCents;
       r.profitCents -= n.costCents;
+    } else if (n.status === "used") {
+      // Counted on the repair ticket that used it.
     } else if (n.status === "parted_out") {
       const left = Math.max(0, n.costCents - (childCost.get(n.id) ?? 0));
       r.writtenOffCents += left;
@@ -88,9 +91,12 @@ export function descendants<T extends { id: number; parentId: number | null }>(a
 
 /* ───────────── Scanning ───────────── */
 
-export type Scanned = { kind: "item"; tag: string } | { kind: "location"; code: string } | null;
+export type Scanned = { kind: "item"; tag: string } | { kind: "location"; code: string } | { kind: "tool"; code: string } | { kind: "ticket"; code: string } | { kind: "customer"; code: string } | null;
 
 const LOC = /^L-\d{1,9}$/;
+const TOOL = /^TL-\d{1,9}$/;
+const TICKET = /^RT-\d{1,9}$/;
+const CUSTOMER = /^CU-\d{1,9}$/;
 const TAG = /^[A-Z0-9]{1,12}-\d{1,9}$/;
 
 /**
@@ -101,10 +107,14 @@ const TAG = /^[A-Z0-9]{1,12}-\d{1,9}$/;
 export function parseScan(raw: string): Scanned {
   let s = raw.trim();
   if (!s || s.length > 300) return null;
-  const m = s.match(/\/(?:s|items|locations)\/([A-Za-z0-9-]{1,30})\/?(?:[?#].*)?$/);
+  const m = s.match(/\/(?:s|items|locations|tools|tickets|customers)\/([A-Za-z0-9-]{1,30})\/?(?:[?#].*)?$/);
   if (m) s = m[1];
   s = s.toUpperCase();
   if (LOC.test(s)) return { kind: "location", code: s };
+  // These come before item tags, whose pattern is broad.
+  if (TOOL.test(s)) return { kind: "tool", code: s };
+  if (TICKET.test(s)) return { kind: "ticket", code: s };
+  if (CUSTOMER.test(s)) return { kind: "customer", code: s };
   if (TAG.test(s)) return { kind: "item", tag: s };
   return null;
 }

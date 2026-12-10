@@ -5,7 +5,7 @@ import path from "node:path";
 import sharp, { type Metadata } from "sharp";
 import { eq, inArray } from "drizzle-orm";
 import { dataDir, db } from "@/db";
-import { item, location, photo } from "@/db/schema";
+import { item, location, photo, tool } from "@/db/schema";
 
 export const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
 const ACCEPTED = new Set(["jpeg", "png", "webp", "gif", "heif", "avif", "tiff"]);
@@ -15,11 +15,14 @@ const photoDir = path.join(/*turbopackIgnore: true*/ dataDir, "photos");
 
 export class PhotoError extends Error {}
 
+/** Who a photo belongs to. Locations have their own one-photo rule; see saveLocationPhoto. */
+export type PhotoOwner = { itemId: number } | { toolId: number } | { ticketId: number } | { expenseId: number };
+
 /**
  * Validate an upload from its actual bytes (not its name or declared type), then re-encode it.
  * Re-encoding drops everything but pixels: EXIF, GPS location, embedded scripts or polyglot payloads.
  */
-async function storePhoto(file: File, owner: { itemId: number } | { locationId: number }, userId: string) {
+async function storePhoto(file: File, owner: PhotoOwner | { locationId: number }, userId: string) {
   if (!(file instanceof File) || file.size === 0) throw new PhotoError("Choose a photo to upload.");
   if (file.size > MAX_PHOTO_BYTES) throw new PhotoError("Photos must be 15 MB or smaller.");
   const input = Buffer.from(await file.arrayBuffer());
@@ -44,10 +47,17 @@ async function storePhoto(file: File, owner: { itemId: number } | { locationId: 
   return id;
 }
 
-export async function savePhoto(file: File, itemId: number, userId: string) {
-  const id = await storePhoto(file, { itemId }, userId);
-  const owner = await db.query.item.findFirst({ where: eq(item.id, itemId), columns: { coverPhotoId: true } });
-  if (owner && !owner.coverPhotoId) await db.update(item).set({ coverPhotoId: id }).where(eq(item.id, itemId));
+/** Saves a photo for an item (pass its id), a tool, a repair ticket or an expense. The first item or tool photo becomes its cover. */
+export async function savePhoto(file: File, owner: number | PhotoOwner, userId: string) {
+  const o: PhotoOwner = typeof owner === "number" ? { itemId: owner } : owner;
+  const id = await storePhoto(file, o, userId);
+  if ("itemId" in o) {
+    const row = await db.query.item.findFirst({ where: eq(item.id, o.itemId), columns: { coverPhotoId: true } });
+    if (row && !row.coverPhotoId) await db.update(item).set({ coverPhotoId: id }).where(eq(item.id, o.itemId));
+  } else if ("toolId" in o) {
+    const row = await db.query.tool.findFirst({ where: eq(tool.id, o.toolId), columns: { coverPhotoId: true } });
+    if (row && !row.coverPhotoId) await db.update(tool).set({ coverPhotoId: id }).where(eq(tool.id, o.toolId));
+  }
   return id;
 }
 

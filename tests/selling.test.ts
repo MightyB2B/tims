@@ -58,6 +58,8 @@ test("scans read label links, raw codes and typed tags", () => {
   assert.deepEqual(parseScan("https://evil.example/items/tims-00001?x=1"), { kind: "item", tag: "TIMS-00001" }); // host ignored
   assert.deepEqual(parseScan("  l-0012 "), { kind: "location", code: "L-0012" });
   assert.deepEqual(parseScan("tims-7"), { kind: "item", tag: "TIMS-7" });
+  assert.deepEqual(parseScan("https://tims.example.com/s/TL-0003"), { kind: "tool", code: "TL-0003" }); // not read as an item tag
+  assert.deepEqual(parseScan("tl-12"), { kind: "tool", code: "TL-12" });
   assert.equal(parseScan("hello world"), null);
   assert.equal(parseScan("javascript:alert(1)"), null);
   assert.equal(parseScan(""), null);
@@ -73,4 +75,18 @@ test("CSV cells are quoted and formulas defused", () => {
   assert.equal(csvCell(null), "");
   assert.equal(csvCell("line\nbreak"), '"line\nbreak"');
   assert.equal(toCsv(["a", "b"], [[1, "x"]]), "a,b\r\n1,x\r\n");
+});
+
+test("a part used in a repair leaves the stock value", () => {
+  const r = rollup([n({ id: 1, status: "in_stock", costCents: 1325 }), n({ id: 2, status: "used", costCents: 900 })]);
+  assert.equal(r.inStockCents, 1325);
+  assert.equal(r.writtenOffCents, 0);
+  assert.equal(r.profitCents, 0); // its cost is the repair ticket's, not a loss
+});
+
+test("receipts and customer cards scan to their ticket or customer", () => {
+  assert.deepEqual(parseScan("https://tims.example.com/s/RT-0004"), { kind: "ticket", code: "RT-0004" });
+  assert.deepEqual(parseScan("rt-12"), { kind: "ticket", code: "RT-12" });
+  assert.deepEqual(parseScan("https://tims.example.com/store/customers/CU-0002"), { kind: "customer", code: "CU-0002" });
+  assert.deepEqual(parseScan("CU-0002"), { kind: "customer", code: "CU-0002" });
 });

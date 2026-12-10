@@ -19,7 +19,7 @@ TIMS makes the physical unit the main record:
 
 ## Lifecycle
 
-`Ordered → In transit → Received → Testing → In stock | For parts → Parted out · Sold · Scrapped`
+`Ordered → In transit → Received → Testing → In stock | For parts → Parted out · Sold · Scrapped · Used in repair`
 
 The test result is a separate field: Untested, Working, Partial or Dead. There's also an optional cosmetic grade from A to D. "Kept" (part of your own collection) is a flag, not a status.
 
@@ -52,9 +52,19 @@ The test result is a separate field: Untested, Working, Partial or Dead. There's
 3. Enter a rough value for each part, and the parent's cost basis is split in proportion.
 4. Each child gets its own tag and inherits the parent's history. The parent's status becomes *Parted out*. Children can be parted out again.
 
-**Sell (later)**
+**Sell**
 - Record the listing link, asking price, sale price, fees and postage.
 - See profit per Item, rolled up to the original purchase.
+
+**Repair (Storefront)**
+1. Search for the customer by name, phone, email, serial, IMEI or ticket number. If nothing matches, add them from what was typed.
+2. Pick or add the device, then check it in: the problem, condition photos, accessories, estimate, deposit and promised date.
+3. Print the receipt. Its QR code opens the ticket.
+4. Take parts from stock, or order them on a purchase order linked to the ticket. Record labour and payments, mark it Ready, then Collected.
+
+**Budget**
+- Money in (sales after fees and postage, repair payments less refunds) and money out (purchase orders by line kind, and expenses), on the day the money moved.
+- Optional monthly limits for each kind of spending.
 
 ## Data model
 
@@ -64,7 +74,7 @@ The test result is a separate field: Untested, Working, Partial or Dead. There's
 | Model | brand, name, model_number, category_id, specs (JSON), test_template_id, part_template (JSON) |
 | Category | name, parent_id, default_test_template_id |
 | PurchaseOrder | number, marketplace, seller, order_ref, url, ordered_at, shipping, fees, tax, status |
-| PurchaseLine | po_id, description, price, qty, received_qty, allocated_cost |
+| PurchaseLine | po_id, description, kind (stock, part, tool or supply), price, qty, received_qty, allocated_cost, ticket_id |
 | Shipment | po_id, carrier, tracking_number, status, eta, last_checked, events (JSON) |
 | Location | name, kind, parent_id, code, layout (loose or rows), columns, sort, notes, photo_id |
 | TestTemplate / TestRun | steps; for each run: item_id, date, step results, result, notes |
@@ -72,6 +82,14 @@ The test result is a separate field: Untested, Working, Partial or Dead. There's
 | Photo | owner type and id, file, caption |
 | User | username, password hash (Argon2id), role (Owner, Editor or Viewer), two-step settings, passkeys, disabled flag |
 | Session / Invite | Server-side sessions; single-use invite and reset links |
+| Tool | code, name, brand, serial, quantity, cost, purchase_line_id, location_id, retired_at |
+| Customer | code, name, phone (and digits only), email, address, contact preference, notes, anonymized_at |
+| Device | customer_id, kind, brand, model, serial, IMEI, colour |
+| RepairTicket | code, customer_id, device_id, status, issue, condition, accessories, estimate, labour, promised_at, warranty_days, resolution |
+| TicketPart / TicketPayment / TicketEvent | parts used (from stock or free text), deposits, payments and refunds, and the ticket's timeline |
+| Expense | spent_at, vendor, description, category, amount, method |
+| BudgetTarget | bucket, monthly limit |
+| Setting | shop details for receipts |
 | AuditLog | who, what, when, IP address, for sign-ins, user changes, exports and deletions |
 
 ## Login and users
@@ -100,3 +118,4 @@ The full design and its mapping to the OWASP Top 10:2025 are in [`SECURITY-DESIG
 2. Purchases, receiving, pipeline board and carrier tracking
 3. Testing and part-out
 4. Dashboard, phone scanning, selling and export
+5. Search everywhere, purchase line kinds and tools, the Storefront for repairs, and the Budget
