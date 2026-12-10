@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { ImagePlus, Star, Trash2 } from "lucide-react";
 import { Art } from "@/components/art";
 import { Alert, cx } from "@/components/ui";
+import { isNetworkFailure, uploadFailedMessage } from "@/lib/upload-failure";
 type PhotoState = { error?: string } | undefined;
 
 // Match MAX_PHOTO_BYTES in lib/photos.ts and the 64 MB request limit (next.config.ts, Caddyfile), less room for the form.
@@ -43,7 +44,15 @@ export function Gallery({
   const [current, setCurrent] = useState<string | null>(cover ?? photos[0] ?? null);
   const [confirm, setConfirm] = useState(false);
   const [pending, start] = useTransition();
-  const [state, upload, uploading] = useActionState(onAdd, undefined);
+  // An upload that never reaches the server (see lib/upload-failure.ts) gets a message here, not the error page.
+  const [state, upload, uploading] = useActionState(async (prev: PhotoState, form: FormData): Promise<PhotoState> => {
+    try {
+      return await onAdd(prev, form);
+    } catch (err) {
+      if (isNetworkFailure(err)) return { error: uploadFailedMessage(navigator.userAgent) };
+      throw err;
+    }
+  }, undefined);
   const [sizeError, setSizeError] = useState<string | null>(null);
   const shown = current && photos.includes(current) ? current : (cover ?? photos[0] ?? null);
 
