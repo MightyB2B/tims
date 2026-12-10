@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Boxes, ClipboardCheck, Home, Kanban, Library, LayoutGrid, LogOut, QrCode, ScanLine, ScrollText, Search, Shield, ShoppingCart, Users } from "lucide-react";
@@ -21,8 +22,23 @@ const OWNER = [
   { href: "/settings/audit", label: "Audit log", icon: ScrollText },
 ];
 
+const noSubscribe = () => () => {};
+
+/** True on a Mac (where the shortcut is ⌘K), false elsewhere (Ctrl+K), null while rendering on the server. */
+function useIsMac() {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => {
+      const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+      return /mac/i.test(nav.userAgentData?.platform || nav.platform || nav.userAgent);
+    },
+    () => null,
+  );
+}
+
 export function Nav({ user }: { user: { username: string; role: string } }) {
   const pathname = usePathname();
+  const isMac = useIsMac();
   const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   // Scanning moves items, so Viewers don't get it.
   const main = user.role === "viewer" ? MAIN : [MAIN[0], { href: "/scan", label: "Scan", icon: ScanLine }, ...MAIN.slice(1)];
@@ -43,7 +59,10 @@ export function Nav({ user }: { user: { username: string; role: string } }) {
           <span className="flex items-center gap-2">
             <Search className="size-3.5" aria-hidden /> Search
           </span>
-          <kbd className="font-mono text-[12px]">⌘K</kbd>
+          {/* Empty until the browser says which it is, so a Windows user never sees ⌘ flash up. */}
+          <kbd className="font-mono text-[12px]" aria-label={isMac === null ? undefined : isMac ? "Command K" : "Control K"}>
+            {isMac === null ? "" : isMac ? "⌘K" : "Ctrl K"}
+          </kbd>
         </button>
         <nav className="grid gap-0.5 text-[14px]">
           {links.map(({ href, label, icon: Icon }) => (

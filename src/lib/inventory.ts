@@ -1,7 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { category, counter, event, item, location, photo } from "@/db/schema";
+import { contains } from "@/db/contains";
+import { category, counter, event, item, location, model as modelTable, photo } from "@/db/schema";
 import { env } from "@/lib/env";
 
 /* ───────── identifiers ───────── */
@@ -44,6 +45,7 @@ const cardColumns = {
   brand: item.brand,
   model: item.model,
   partNumber: item.partNumber,
+  serial: item.serial,
   status: item.status,
   testResult: item.testResult,
   costCents: item.costCents,
@@ -65,14 +67,16 @@ export async function listItems(f: { q?: string; status?: string; categoryId?: n
   if (f.locationId) where.push(eq(item.locationId, f.locationId));
   if (f.parentId) where.push(eq(item.parentId, f.parentId));
   if (f.q) {
-    const q = `%${f.q.slice(0, 80)}%`; // parameterised; % and _ simply act as wildcards
-    where.push(or(like(item.name, q), like(item.tag, q), like(item.brand, q), like(item.model, q), like(item.partNumber, q), like(item.serial, q)));
+    const q = f.q.slice(0, 80);
+    const cols = [item.name, item.tag, item.brand, item.model, item.partNumber, item.serial, item.notes, category.name, modelTable.name, modelTable.modelNumber];
+    where.push(or(...cols.map((c) => contains(c, q))));
   }
   return db
     .select(cardColumns)
     .from(item)
     .leftJoin(category, eq(item.categoryId, category.id))
     .leftJoin(location, eq(item.locationId, location.id))
+    .leftJoin(modelTable, eq(item.modelId, modelTable.id))
     .where(where.length ? and(...where) : undefined)
     .orderBy(desc(item.updatedAt))
     .limit(f.limit ?? 300);

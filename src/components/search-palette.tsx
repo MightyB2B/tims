@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { Art } from "@/components/art";
 
-type Hit = { kind: "item" | "location"; href: string; title: string; sub: string; art?: string | null; photo?: string | null };
+type Hit = { kind: string; href: string; title: string; sub: string; art?: string | null; photo?: string | null };
+type Group = { kind: string; label: string; hits: Hit[] };
 
 export function SearchPalette() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [hits, setHits] = useState<Hit[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -18,7 +19,7 @@ export function SearchPalette() {
   const close = useCallback(() => {
     setOpen(false);
     setQ("");
-    setHits([]);
+    setGroups([]);
   }, []);
 
   useEffect(() => {
@@ -46,9 +47,10 @@ export function SearchPalette() {
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(q.trim())}`, { signal: ctrl.signal });
+        // POST keeps what was typed out of the URL and so out of access logs.
+        const res = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ q: q.trim() }), signal: ctrl.signal });
         if (res.ok) {
-          setHits(await res.json());
+          setGroups(await res.json());
           setSel(0);
         }
       } catch {
@@ -62,6 +64,8 @@ export function SearchPalette() {
   }, [q, open]);
 
   if (!open) return null;
+  const shown = q.trim() ? groups : []; // results from before the box was cleared stay hidden
+  const hits = shown.flatMap((g) => g.hits);
   const go = (h?: Hit) => {
     if (!h) return;
     close();
@@ -86,30 +90,47 @@ export function SearchPalette() {
                 setSel((s) => Math.max(s - 1, 0));
               } else if (e.key === "Enter") go(hits[sel]);
             }}
-            placeholder="Search items, tags, part numbers, locations…"
+            placeholder="Search items, orders, tracking, serials, locations…"
             className="min-h-14 flex-1 bg-transparent outline-none"
             aria-label="Search"
           />
           <kbd className="font-mono text-[12px] text-mute">esc</kbd>
         </div>
         <ul className="max-h-[50vh] overflow-y-auto p-2" role="listbox">
+          {!q ? (
+            <li className="px-3 py-4 text-[13px] text-mute">
+              Type a name, tag, serial, PO or order number, or a tracking number. Start with <kbd className="font-mono">po:</kbd>, <kbd className="font-mono">i:</kbd>, <kbd className="font-mono">l:</kbd>, <kbd className="font-mono">m:</kbd> or <kbd className="font-mono">ck:</kbd> to search only orders, items, locations, Models or checklists.
+            </li>
+          ) : null}
           {q && hits.length === 0 ? <li className="px-3 py-6 text-center text-[14px] text-mute">Nothing matches “{q}”.</li> : null}
-          {hits.map((h, i) => (
-            <li key={h.href} role="option" aria-selected={i === sel}>
-              <button type="button" onMouseEnter={() => setSel(i)} onClick={() => go(h)} className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left ${i === sel ? "bg-panel" : ""}`}>
-                <span className="studio grid size-11 flex-none place-items-center overflow-hidden rounded-lg">
-                  {h.photo ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`/photos/${h.photo}?s=t`} alt="" className="size-full object-cover" />
-                  ) : (
-                    <Art kind={h.kind === "location" ? "box" : h.art} className="w-9" />
-                  )}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[14px] font-medium">{h.title}</span>
-                  <span className="block truncate text-[12.5px] text-mute">{h.sub}</span>
-                </span>
-              </button>
+          {shown.map((g) => (
+            <li key={g.kind} role="presentation">
+              <p className="px-2 pb-1 pt-2 text-[12px] font-medium text-mute" aria-hidden>
+                {g.label}
+              </p>
+              <ul role="group" aria-label={g.label}>
+                {g.hits.map((h) => {
+                  const i = hits.indexOf(h);
+                  return (
+                    <li key={h.href} role="option" aria-selected={i === sel}>
+                      <button type="button" onMouseEnter={() => setSel(i)} onClick={() => go(h)} className={`flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left ${i === sel ? "bg-panel" : ""}`}>
+                        <span className="studio grid size-11 flex-none place-items-center overflow-hidden rounded-lg">
+                          {h.photo ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={`/photos/${h.photo}?s=t`} alt="" className="size-full object-cover" />
+                          ) : (
+                            <Art kind={h.art} className="w-9" />
+                          )}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-[14px] font-medium">{h.title}</span>
+                          <span className="block truncate text-[12.5px] text-mute">{h.sub}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </li>
           ))}
         </ul>

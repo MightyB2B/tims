@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, lt, ne, notInArray, or, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { contains } from "@/db/contains";
 import { category, item, purchaseLine, purchaseOrder, shipment, type PO_STATUSES } from "@/db/schema";
 import { allocateExtras } from "@/lib/landed-cost";
 import { carrierConfigured, trackWithCarrier } from "@/lib/carriers/client";
@@ -46,11 +47,14 @@ export async function getPurchase(number: string) {
 export type PurchaseCard = Awaited<ReturnType<typeof listPurchases>>[number];
 
 /** Orders with what a card needs: totals, counts, a picture and the most advanced parcel. */
-export async function listPurchases(f: { statuses?: PoStatus[]; limit?: number } = {}) {
+export async function listPurchases(f: { statuses?: PoStatus[]; q?: string; limit?: number } = {}) {
+  const where = [];
+  if (f.statuses?.length) where.push(inArray(purchaseOrder.status, f.statuses));
+  if (f.q) where.push(purchaseMatches(f.q.slice(0, 80)));
   const pos = await db
     .select()
     .from(purchaseOrder)
-    .where(f.statuses?.length ? inArray(purchaseOrder.status, f.statuses) : undefined)
+    .where(where.length ? and(...where) : undefined)
     .orderBy(desc(purchaseOrder.orderedAt), desc(purchaseOrder.id))
     .limit(f.limit ?? 200);
   if (!pos.length) return [];
@@ -87,6 +91,18 @@ export async function listPurchases(f: { statuses?: PoStatus[]; limit?: number }
       shipments: ss.length,
     };
   });
+}
+
+/** An order matches on its number, the marketplace's order number, seller, notes, any line or any tracking number. */
+function purchaseMatches(q: string) {
+  return or(
+    contains(purchaseOrder.number, q),
+    contains(purchaseOrder.orderRef, q),
+    contains(purchaseOrder.seller, q),
+    contains(purchaseOrder.notes, q),
+    inArray(purchaseOrder.id, db.select({ id: purchaseLine.poId }).from(purchaseLine).where(contains(purchaseLine.description, q))),
+    inArray(purchaseOrder.id, db.select({ id: shipment.poId }).from(shipment).where(contains(shipment.trackingNumber, q))),
+  );
 }
 
 const SHIP_RANK = { unknown: 0, pre_transit: 1, in_transit: 2, exception: 3, out_for_delivery: 4, delivered: 5 } as const;
