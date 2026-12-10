@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 /** Pages anyone may open. Everything else needs a session (deny by default). */
 const PUBLIC_PATHS = ["/login", "/login/two-factor", "/welcome"];
-const PUBLIC_PREFIXES = ["/api/auth/"];
+const PUBLIC_PREFIXES = ["/api/auth/", "/r/"];
 const SESSION_COOKIES = ["tims.session_token", "__Secure-tims.session_token"];
 
 function expectedOrigin(request: NextRequest) {
@@ -60,6 +60,11 @@ export function proxy(request: NextRequest) {
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
   if (!isPublic) response.headers.set("Cache-Control", "private, no-store");
+  // Repair status pages: the link is the key, so never cache it or send it on as a referrer.
+  if (pathname.startsWith("/r/")) {
+    response.headers.set("Cache-Control", "no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+  }
   return response;
 }
 

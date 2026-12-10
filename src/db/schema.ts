@@ -498,11 +498,17 @@ export const repairTicket = sqliteTable(
     resolution: text("resolution"),
     readyAt: ts("ready_at"),
     closedAt: ts("closed_at"),
+    /**
+     * The customer's status page link (/r/TOKEN) is an HMAC of this random nonce with the server secret.
+     * Only the token's SHA-256 hash is stored, for lookup. A new nonce resets the link.
+     */
+    statusNonce: text("status_nonce"),
+    statusTokenHash: text("status_token_hash"),
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().default(now),
     updatedAt: ts("updated_at").notNull().default(now),
   },
-  (t) => [uniqueIndex("ticket_code_uq").on(t.code), index("ticket_customer_idx").on(t.customerId), index("ticket_device_idx").on(t.deviceId), index("ticket_status_idx").on(t.status)],
+  (t) => [uniqueIndex("ticket_code_uq").on(t.code), uniqueIndex("ticket_status_token_uq").on(t.statusTokenHash), index("ticket_customer_idx").on(t.customerId), index("ticket_device_idx").on(t.deviceId), index("ticket_status_idx").on(t.status)],
 );
 
 /** A part used on a job: an Item taken from stock (its cost moves to the job) or a free-text line. */

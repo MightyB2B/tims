@@ -90,3 +90,11 @@ test("receipts and customer cards scan to their ticket or customer", () => {
   assert.deepEqual(parseScan("https://tims.example.com/store/customers/CU-0002"), { kind: "customer", code: "CU-0002" });
   assert.deepEqual(parseScan("CU-0002"), { kind: "customer", code: "CU-0002" });
 });
+
+test("a receipt's status link scans as a token, and nothing else is read from it", () => {
+  const token = "A".repeat(20) + "_-" + "b".repeat(21);
+  assert.deepEqual(parseScan(`https://tims.example.com/r/${token}`), { kind: "status", token });
+  assert.deepEqual(parseScan(`https://evil.example/r/${token}?x=1`), { kind: "status", token });
+  assert.equal(parseScan("https://tims.example.com/r/short"), null);
+  assert.deepEqual(parseScan("https://tims.example.com/s/RT-0004"), { kind: "ticket", code: "RT-0004" });
+});

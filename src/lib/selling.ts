@@ -91,7 +91,7 @@ export function descendants<T extends { id: number; parentId: number | null }>(a
 
 /* ───────────── Scanning ───────────── */
 
-export type Scanned = { kind: "item"; tag: string } | { kind: "location"; code: string } | { kind: "tool"; code: string } | { kind: "ticket"; code: string } | { kind: "customer"; code: string } | null;
+export type Scanned = { kind: "item"; tag: string } | { kind: "location"; code: string } | { kind: "tool"; code: string } | { kind: "ticket"; code: string } | { kind: "customer"; code: string } | { kind: "status"; token: string } | null;
 
 const LOC = /^L-\d{1,9}$/;
 const TOOL = /^TL-\d{1,9}$/;
@@ -107,6 +107,9 @@ const TAG = /^[A-Z0-9]{1,12}-\d{1,9}$/;
 export function parseScan(raw: string): Scanned {
   let s = raw.trim();
   if (!s || s.length > 300) return null;
+  // A receipt's QR code holds the customer's status link; the server looks up its ticket.
+  const r = s.match(/\/r\/([A-Za-z0-9_-]{43})\/?(?:[?#].*)?$/);
+  if (r) return { kind: "status", token: r[1] };
   const m = s.match(/\/(?:s|items|locations|tools|tickets|customers)\/([A-Za-z0-9-]{1,30})\/?(?:[?#].*)?$/);
   if (m) s = m[1];
   s = s.toUpperCase();

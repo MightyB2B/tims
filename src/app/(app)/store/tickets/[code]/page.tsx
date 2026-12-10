@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Pencil, Printer, QrCode, ShoppingCart, Trash2 } from "lucide-react";
+import { ExternalLink, Pencil, Printer, QrCode, RotateCcw, ShoppingCart, Trash2 } from "lucide-react";
 import { Gallery } from "@/components/gallery";
 import { Alert, Button, ButtonLink, Card, cx, Pill } from "@/components/ui";
 import { dateTime, money, PAYMENT_KIND, PAYMENT_METHOD, PO_STATUS, shortDate, TICKET_STATUS } from "@/lib/labels";
 import { isOpen, nextStatuses, type TicketStatus } from "@/lib/repairs";
 import { hasRole } from "@/lib/roles";
 import { requireUser } from "@/lib/session";
+import { statusLinkFor } from "@/lib/status-link";
+import { LINK_DAYS_AFTER_CLOSE, linkWorks } from "@/lib/status-link-rules";
 import { getTicket, partsInStock, redact } from "@/lib/storefront";
 import { daysIn, deviceName, DeviceThumb, isOverdue, TicketPill } from "../../bits";
-import { addOtherPartAction, addPaymentAction, addStockPartAction, addTicketNoteAction, addTicketPhotosAction, deleteTicketPhotoAction, removePartAction, setTicketStatusAction } from "../actions";
+import { addOtherPartAction, addPaymentAction, addStockPartAction, addTicketNoteAction, addTicketPhotosAction, deleteTicketPhotoAction, removePartAction, resetStatusLinkAction, setTicketStatusAction } from "../actions";
 import { NoteForm, OtherPartForm, PaymentForm, StockPartRow } from "../ticket-forms";
 
 export async function generateMetadata({ params }: PageProps<"/store/tickets/[code]">) {
@@ -51,6 +53,8 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/s
   const journey = JOURNEY.filter((s) => (s !== "waiting_customer" && s !== "waiting_parts") || s === status);
   const at = journey.indexOf(status);
   const paidPct = m.chargeCents > 0 ? Math.min(100, (Math.max(0, m.paidCents) / m.chargeCents) * 100) : 0;
+  const statusLink = canEdit ? await statusLinkFor(t) : null;
+  const linkOpen = linkWorks({ status, closedAt: t.closedAt, updatedAt: t.updatedAt }, new Date());
   const warrantyEnds = t.closedAt && t.status === "collected" && t.warrantyDays ? new Date(t.closedAt.getTime() + t.warrantyDays * 86_400_000) : null;
 
   return (
@@ -174,6 +178,34 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/s
 
       <div className="mb-4 grid gap-4 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="grid content-start gap-4">
+          {statusLink ? (
+            <Card title="Customer status page" aside={linkOpen ? null : "Expired"}>
+              <div className="grid gap-3 text-[14px]">
+                <p className="text-mute">
+                  The QR code on the receipt opens a read-only page for the customer: the device, its status, dates, parts on order and what&apos;s left to pay. No contact details, serials or notes.
+                  {linkOpen ? "" : ` The link stopped working ${LINK_DAYS_AFTER_CLOSE} days after this repair closed.`}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a href={statusLink} target="_blank" rel="noreferrer" className="flex min-h-9 items-center gap-1.5 rounded-lg border border-line px-2.5 text-[13px] font-medium hover:bg-panel">
+                    <ExternalLink className="size-3.5" aria-hidden /> Open it
+                  </a>
+                  <form action={resetStatusLinkAction.bind(null, t.code)}>
+                    <details>
+                      <summary className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[13px] text-mute hover:text-ink">
+                        <RotateCcw className="size-3.5" aria-hidden /> Reset link
+                      </summary>
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
+                        <span className="text-mute">Receipts already printed will stop opening it. Reprint the receipt afterwards.</span>
+                        <Button variant="secondary" className="min-h-9 px-3 text-[13px]">
+                          Reset
+                        </Button>
+                      </div>
+                    </details>
+                  </form>
+                </div>
+              </div>
+            </Card>
+          ) : null}
           <Card title="What's wrong">
             <div className="grid gap-3 text-[14px]">
               <p className="whitespace-pre-wrap">{t.issue}</p>

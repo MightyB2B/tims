@@ -1,7 +1,7 @@
 # TIMS security design
 
 TIMS runs on the public internet, so it is **closed by default**:
-- Nothing is visible without signing in.
+- Nothing is visible without signing in, except a repair customer's own status page, opened by the long random link on their receipt (see [Repair status page](#repair-status-page)).
 - There is no public sign-up.
 - Each person gets only the access their role needs.
 
@@ -64,7 +64,19 @@ The Storefront keeps repair customers' personal data, so it gets these rules:
 - **Out of URLs and logs:** the Storefront search and the ⌘K search send what's typed in a POST body (a server action and `POST /api/search`), so names and phone numbers don't reach the address bar or Caddy's access log. "Add new customer" is filled in on the page, not through a link. Customer pages use the `CU-` code in their URL, never a name. The audit log records customer codes and which fields changed, never the values.
 - **Deleting a customer:** Owner only. Their name becomes "Deleted customer" and phone, email, address and notes are cleared from the database (not just hidden). Their tickets and payments stay for the books. Deleted customers never match a search. The deletion is audited.
 - **Exports:** customers are in no CSV export except `/api/export/customers`, which is Owner only, audited, and defuses spreadsheet formulas like every export.
-- **Audit:** creating and editing customers and devices, creating tickets, status changes, parts added or removed, payments and refunds, and shop-detail changes are all written to the audit log.
+- **Audit:** creating and editing customers and devices, creating tickets, status changes, status page link resets, parts added or removed, payments and refunds, and shop-detail changes are all written to the audit log.
+
+## Repair status page
+
+The QR code on a repair receipt opens `/r/TOKEN`: a read-only page for the customer, with no sign-in. The link itself is the key, so it's built and limited like one.
+
+- **The token.** Each ticket has a random 128-bit nonce. The token is the HMAC-SHA256 of that nonce with the server secret (`TIMS_SESSION_SECRET`), 43 base64url characters (256 bits), so it can't be guessed or enumerated. The database stores the nonce and only the token's SHA-256 hash, which is what a request is looked up by. A copy of the database alone can't rebuild a working link, but the server can, so a receipt can be reprinted with the same link.
+- **What it shows.** The shop's details, the ticket code, the customer's **first name only**, the device's brand, model and drawing, the status with a sentence about it, key dates (checked in, promised, ready, collected, warranty end), parts ordered for the repair with only their stage (Ordered, On its way with an expected date, Delivered, Arrived) and the estimate, total, paid and left to pay.
+- **What it never shows.** Phone, email, address, serial, IMEI, condition notes, staff notes and timeline messages, photos, part costs or margins, sellers, carriers or tracking numbers, purchase order numbers and anything about other customers. The page builds its data in one server function (`publicStatus` in `src/lib/status-link.ts`) that selects only those fields.
+- **How long it works.** While the repair is open, and for 30 days after it's collected, cancelled or found unrepairable. It also stops working when the customer is deleted, when staff reset the link, or if the server secret changes. Every one of those cases, and any malformed or unknown token, gets the same "This link isn't working" page with a 404, so a visitor can't tell them apart.
+- **Reset.** Owners and Editors can reset a ticket's link from the ticket page (for a lost receipt, say). That's audited and noted on the ticket's timeline; printed receipts stop working and a reprint carries the new link.
+- **Leakage.** The page is sent with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, has `noindex`, and links only to the shop's phone and email. Like any link-as-key, the token is in the URL, so it appears in Caddy's access log and the customer's browser history.
+- **Staff.** A signed-in user visiting the page gets an "Open in TIMS" link. Scanning a receipt on `/scan` looks the token up on the server and opens the ticket; the scan page still only reads codes and tokens from a scan, never follows links.
 
 ## Budget
 
