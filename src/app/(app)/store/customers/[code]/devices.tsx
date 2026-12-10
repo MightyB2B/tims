@@ -58,9 +58,9 @@ export function Devices({ devices, customerCode, canEdit, onAdd }: { devices: De
           ) : (
             <div className="grid gap-2 sm:grid-cols-2">
               {rows.map((d) => (
-                <div key={d.id} className="flex items-center gap-3 rounded-xl border border-line p-2.5">
+                <div key={d.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-line p-2.5">
                   <DeviceThumb d={d} />
-                  <div className="grid min-w-0 flex-1 gap-0.5 text-[13px] leading-snug">
+                  <div className="grid min-w-[10rem] flex-1 gap-0.5 text-[13px] leading-snug">
                     <b className="truncate font-medium">{deviceName(d)}</b>
                     <span className="truncate text-[12px] text-mute">{[d.color, d.serial ? `S/N ${d.serial}` : null, d.imei ? `IMEI ${d.imei}` : null].filter(Boolean).join(" · ") || DEVICE_KIND[d.kind]?.label}</span>
                     <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-mute">
@@ -74,7 +74,7 @@ export function Devices({ devices, customerCode, canEdit, onAdd }: { devices: De
                     </span>
                   </div>
                   {canEdit ? (
-                    <div className="flex flex-none flex-col gap-1">
+                    <div className="ml-auto flex flex-none gap-1">
                       {!d.open ? (
                         <ButtonLink href={`/store/tickets/new?device=${d.id}`} variant="secondary" className="min-h-9 px-2.5 text-[12.5px]">
                           <Wrench className="size-3.5" aria-hidden /> New ticket

@@ -66,7 +66,7 @@ add({ name: "ThinkPad T60", brand: "Lenovo", categoryId: cat("Laptops"), status:
 add({ name: "Xbox 360, red ring", brand: "Microsoft", categoryId: cat("Consoles"), status: "for_parts", testResult: "dead", costCents: 1500, locationId: bins[7] }, "Added to inventory");
 
 /* Purchases: one on order, one on its way, one delivered and waiting to be received. */
-type DemoLine = { description: string; category: string; qty: number; unitPriceCents: number };
+type DemoLine = { description: string; category: string; qty: number; unitPriceCents: number; kind?: (typeof s.LINE_KINDS)[number] };
 function po(
   v: Omit<typeof s.purchaseOrder.$inferInsert, "number">,
   lines: DemoLine[],
@@ -76,9 +76,10 @@ function po(
   const row = db.insert(s.purchaseOrder).values({ ...v, number }).returning().get();
   const shares = allocateExtras(lines, (v.shippingCents ?? 0) + (v.feesCents ?? 0) + (v.taxCents ?? 0));
   lines.forEach((l, i) =>
-    db.insert(s.purchaseLine).values({ poId: row.id, description: l.description, categoryId: cat(l.category), qty: l.qty, unitPriceCents: l.unitPriceCents, allocatedCents: shares[i], sort: i }).run(),
+    db.insert(s.purchaseLine).values({ poId: row.id, description: l.description, kind: l.kind ?? "stock", categoryId: cat(l.category), qty: l.qty, unitPriceCents: l.unitPriceCents, allocatedCents: shares[i], sort: i }).run(),
   );
   for (const p of parcels) db.insert(s.shipment).values({ ...p, poId: row.id }).run();
+  return row;
 }
 const daysAgo = (d: number) => new Date(Date.now() - d * 86400_000);
 const events = (list: [number, string, string][]) => JSON.stringify(list.map(([h, text, place]) => ({ at: new Date(Date.now() - h * 3600_000).toISOString(), text, place })));
@@ -156,4 +157,68 @@ const gcModel = db
 db.update(s.item).set({ modelId: wiiModel.id }).where(eq(s.item.id, wii.id)).run();
 db.update(s.item).set({ modelId: gcModel.id }).where(eq(s.item.name, "GameCube DOL-001")).run();
 
-console.log("Demo inventory, purchases, checklists and models added.");
+/* Tools: a received order with a tool, a repair part and supplies, and two tools on the bench. */
+const toolOrder = po(
+  { marketplace: "amazon", orderedAt: daysAgo(12), shippingCents: 0, feesCents: 0, taxCents: 812, status: "received" },
+  [
+    { description: "Pinecil soldering iron", category: "Other", kind: "tool", qty: 1, unitPriceCents: 2599 },
+    { description: "iPhone 12 battery", category: "Other", kind: "part", qty: 1, unitPriceCents: 1899 },
+    { description: "Solder wire and flux", category: "Other", kind: "supply", qty: 1, unitPriceCents: 1450 },
+  ],
+);
+const toolCode = () => `TL-${String(next("tool")).padStart(4, "0")}`;
+const pinecilLine = db.select().from(s.purchaseLine).where(eq(s.purchaseLine.poId, toolOrder.id)).all();
+db.update(s.purchaseLine).set({ receivedQty: 1 }).where(eq(s.purchaseLine.poId, toolOrder.id)).run();
+db.insert(s.tool).values({ code: toolCode(), name: "Pinecil soldering iron", brand: "Pine64", costCents: 2599 + pinecilLine[0].allocatedCents, acquiredAt: daysAgo(10), purchaseLineId: pinecilLine[0].id, locationId: office }).run();
+db.insert(s.tool).values({ code: toolCode(), name: "Bench multimeter", brand: "Fluke", serial: "FL-87V-2231", costCents: 6500, acquiredAt: daysAgo(200), locationId: office, notes: "Added by hand: bought before TIMS." }).run();
+const battery = add({ name: "iPhone 12 battery", categoryId: null, status: "in_stock", costCents: 1899 + pinecilLine[1].allocatedCents, locationId: bins[3], purchaseLineId: pinecilLine[1].id }, "Received on a purchase order");
+
+/* Storefront: two customers, three devices and three tickets at different stages. */
+const customerCode = () => `CU-${String(next("customer")).padStart(4, "0")}`;
+const ticketCode = () => `RT-${String(next("ticket")).padStart(4, "0")}`;
+function customerRow(name: string, phone: string, email: string | null, contactPref: (typeof s.CONTACT_PREFS)[number]) {
+  return db.insert(s.customer).values({ code: customerCode(), name, phone, phoneDigits: phone.replace(/\D/g, ""), email, contactPref }).returning().get();
+}
+const sam = customerRow("Sam Rivera", "(555) 010-2244", "sam@example.com", "text");
+const priya = customerRow("Priya Shah", "555-010-7781", null, "phone");
+const samPhone = db.insert(s.device).values({ customerId: sam.id, kind: "phone", brand: "Apple", model: "iPhone 12", imei: "356789100000001", color: "Blue" }).returning().get();
+const samSwitch = db.insert(s.device).values({ customerId: sam.id, kind: "console", brand: "Nintendo", model: "Switch", serial: "XAW10000000001" }).returning().get();
+const priyaLaptop = db.insert(s.device).values({ customerId: priya.id, kind: "laptop", brand: "Dell", model: "XPS 13 9310", serial: "DL9310-55A" }).returning().get();
+
+function ticket(v: Omit<typeof s.repairTicket.$inferInsert, "code">, timeline: [number, string, string][]) {
+  const row = db.insert(s.repairTicket).values({ ...v, code: ticketCode() }).returning().get();
+  for (const [d, type, message] of timeline) db.insert(s.ticketEvent).values({ ticketId: row.id, type, message, at: daysAgo(d) }).run();
+  return row;
+}
+const batteryJob = ticket(
+  { customerId: sam.id, deviceId: samPhone.id, status: "repairing", issue: "Battery drains by lunchtime and the phone shuts off at 20%.", condition: "Light scratches on the back glass.", accessories: "None", estimateCents: 8900, labourCents: 4500, promisedAt: daysAgo(-1), createdAt: daysAgo(3) },
+  [[3, "created", "Checked in"], [2, "status", "Diagnosing"], [1, "status", "Repairing"]],
+);
+db.insert(s.ticketPart).values({ ticketId: batteryJob.id, itemId: battery.id, description: "iPhone 12 battery", costCents: battery.costCents, priceCents: 4400 }).run();
+db.update(s.item).set({ status: "used" }).where(eq(s.item.id, battery.id)).run();
+db.insert(s.event).values({ itemId: battery.id, type: "status", message: `Used in repair ${batteryJob.code}` }).run();
+db.insert(s.ticketPayment).values({ ticketId: batteryJob.id, kind: "deposit", method: "card", amountCents: 3000, at: daysAgo(3) }).run();
+
+const switchJob = ticket(
+  { customerId: sam.id, deviceId: samSwitch.id, status: "collected", issue: "Left Joy-Con rail loose; console doesn't detect it.", accessories: "Dock, left Joy-Con", estimateCents: 3500, labourCents: 3500, resolution: "Replaced the rail and its screws.", readyAt: daysAgo(20), closedAt: daysAgo(18), warrantyDays: 90, createdAt: daysAgo(24) },
+  [[24, "created", "Checked in"], [22, "status", "Repairing"], [20, "status", "Ready"], [18, "status", "Collected"]],
+);
+db.insert(s.ticketPayment).values({ ticketId: switchJob.id, kind: "payment", method: "cash", amountCents: 3500, at: daysAgo(18) }).run();
+
+ticket(
+  { customerId: priya.id, deviceId: priyaLaptop.id, status: "waiting_customer", issue: "Won't power on after a coffee spill.", condition: "Sticky keyboard, residue under the trackpad.", accessories: "Charger", customerUnlocks: true, estimateCents: 18000, createdAt: daysAgo(1) },
+  [[1, "created", "Checked in"], [0.5, "status", "Waiting on the customer: quoted $180 for a board clean and a new keyboard"]],
+);
+
+/* Budget: a few expenses and two monthly limits. */
+for (const [d, vendor, description, category, amountCents, method] of [
+  [5, "Workshop landlord", "Bench space rent", "rent", 45000, "bank"],
+  [8, "Adobe", "Photoshop subscription", "software", 2299, "card"],
+  [14, "Uline", "Bubble mailers", "shipping", 3150, "card"],
+  [40, "Workshop landlord", "Bench space rent", "rent", 45000, "bank"],
+] as const)
+  db.insert(s.expense).values({ spentAt: daysAgo(d), vendor, description, category, amountCents, method }).run();
+for (const [bucket, monthlyCents] of [["rent", 45000], ["stock", 20000]] as const)
+  db.insert(s.budgetTarget).values({ bucket, monthlyCents }).onConflictDoNothing().run();
+
+console.log("Demo inventory, purchases, tools, checklists, models, repair tickets and expenses added.");

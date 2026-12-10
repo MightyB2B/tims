@@ -1,6 +1,6 @@
 # Phase 5 plan: search, storefront, budget, tools
 
-**Drafted:** 9 December 2026. **Status:** proposal, not started.
+**Drafted:** 9 December 2026. **Status:** built; see [`STATUS.md`](STATUS.md#what-phase-5-delivers). The open questions below all took their defaults.
 
 Phase 5 has six requests. This plan splits them into five pull requests in build order, so each one can ship and be tested on its own:
 

@@ -12,6 +12,7 @@
 | 2 | Purchase orders, pipeline board, free USPS/UPS/FedEx tracking, receiving, landed cost | **Done**, on `main` ([PR #9](https://github.com/MightyB2B/tims/pull/9), UI fixes in #10 to #13) |
 | 3 | Test checklists, testing queue, phone test runs, part-out wizard | **Done**, on `main` ([PR #14](https://github.com/MightyB2B/tims/pull/14)) |
 | 4 | Dashboard polish, phone scanning, selling, profit roll-ups, CSV export | **Done**, on `main` ([PR #15](https://github.com/MightyB2B/tims/pull/15)); camera scanning on every phone in review on `feat/camera-scanning` |
+| 5 | Simpler pipeline board, search everywhere, purchase line kinds and tools, Storefront for repairs, Budget | **Built**, on `feat/phase5-close`, ready for review. The plan is in [`PHASE-5-PLAN.md`](PHASE-5-PLAN.md). |
 
 ## What Phase 1 delivers
 
@@ -110,6 +111,58 @@
 - Audit log entries for checklist and Model changes and for part-outs. Deleting a checklist or Model is Owner-only.
 - `npm run seed:demo` adds two checklists and two Models.
 
+## What Phase 5 delivers
+
+Phase 5 was built as five parts, each its own commit, in this order:
+
+**5.1 Simpler pipeline board**
+- The board ends at Testing. In stock and For parts are drop targets in a Done strip with counts, so stock no longer fills the board. Lane dollar totals are gone; each card keeps its own price.
+
+**5.2 Search every record from one place**
+- Ctrl K (Windows and Linux) or ⌘K (macOS) searches items, purchase orders and their lines and tracking numbers, locations, Models, checklists, tools, customers, devices, repair tickets and expenses, grouped by kind. Exact codes, serials, IMEIs and order numbers come first.
+- Prefixes narrow it: `i:`, `po:`, `l:`, `m:`, `ck:`, `tl:`, `c:`, `t:`, `d:` and `e:`.
+- Searches are sent as a POST, so typed text stays out of URLs and logs. Viewers never see customer contact details or expenses in results.
+
+**5.3 Purchase line kinds and a tool register**
+- Each purchase line is Stock to resell, a Repair part, a Tool or a Supply. Receiving makes the right thing: items for the testing queue, repair parts straight to In stock, tools in the register, or nothing for supplies. Landed cost still splits across every line.
+- Tools (`/tools`, TL- codes) have photos, labels, scanning onto shelves, and retire or restore.
+
+**5.4 Storefront** (`/store`)
+- One search finds a customer by name, phone digits, email, code, device serial or IMEI, or ticket number. When nothing matches, "Add new customer" opens filled in from what was typed. Device lists have "Add device" the same way.
+- Customer pages show contact details, devices and repair history.
+- Checking a device in records the problem, condition, intake photos, accessories, estimate, deposit and promised date, then prints an 80 mm receipt (Letter as a fallback) with a QR code that opens the ticket for signed-in staff.
+- Tickets move through statuses on a board. Parts come from stock (the item becomes "Used in repair") or are ordered on a purchase order linked to the ticket, which moves it to Waiting on parts and logs "Part arrived" on receiving. Labour, payments and refunds are recorded; refunds can't exceed what was paid. Warranty shows once collected.
+- Shop details for receipts are set by the Owner under Shop details.
+- Device passcodes are never stored. Customer contact details are hidden from Viewers, kept out of URLs and the audit log, exported only by the Owner, and wiped when the Owner deletes a customer.
+
+**5.5 Budget** (`/budget`, Owner and Editor)
+- Cash basis: sales count after fees and postage on the day sold; repair payments count less refunds on the day paid; purchase orders count on their order date, each line kind carrying its share of shipping, fees and tax; cancelled orders are left out; expenses count on the day paid.
+- Period tabs (this month, last month, this quarter, this year, custom), totals for money in, out and net, the last 12 months as paired bars, spending by kind, and income by source and marketplace.
+- Monthly limits per kind of spending, shown as bars that turn amber at 80% and red when over.
+- A ledger with a text and kind filter, links back to each record, and an audited CSV export.
+- Expenses with receipt photos for spending that isn't a purchase order (rent, software, shipping supplies, fees). Only the Owner can delete one.
+
+**Choices made** (the plan's open questions, all on their defaults)
+- Device passcodes are not stored; the intake form has a "Customer will unlock when needed" tick box.
+- No public status page: the receipt QR code needs a sign-in.
+- No sales tax on repairs; charges are recorded as totals.
+- Receipts print for 80 mm thermal printers, with a Letter layout.
+- Budget is for Owners and Editors only.
+
+## How Phase 5 was tested
+
+- 78 unit tests, all passing. New ones cover search parsing and prefixes, line kinds on receiving, phone matching and customer prefill, ticket status moves and money, and the Budget: period sums match the ledger, shipping and tax land on the right line kind and add up to the order total (checked on 300 random orders), refunds reduce income, cancelled orders are left out, and the 80% and over-limit colours.
+- Lint, type check and the production build are clean.
+- Tested in the browser on the dev database:
+  - search by tag, serial, order number, tracking number, phone, IMEI, ticket code and expense vendor, and each prefix
+  - receiving a mixed order: a stock item to testing, a repair part to In stock, a tool to the register
+  - the whole repair flow: add a customer from a search with no match, add a device, check it in, print the receipt and scan its QR code, order a part on a linked purchase order, receive it, use it, record labour, a refused over-refund, a payment, Ready and Collected with the warranty shown
+  - deleting a customer: contact details wiped, nothing personal in the audit log
+  - the Budget: a bad amount refused with the form kept, an expense with its receipt, limits in all three colours, the ledger filters and its CSV
+  - at 375 px wide: the pipeline, Storefront, customer, ticket, receipt, tools, purchases, Budget, ledger, expense and limits pages, and search. None scrolls sideways; the ledger filter, the limit boxes and the customer device cards were changed to fit.
+  - `npm run seed:demo` on a copy of the dev database: it adds tools, two customers with three devices and tickets (one in repair with a part from stock, one collected, one waiting on the customer), expenses and two monthly limits
+- **Not tested:** printing on a real 80 mm thermal printer.
+
 ## What Phase 4 delivers
 
 **Selling** (on every item page)
@@ -194,14 +247,15 @@
 
 ## Next
 
-All four planned phases are built. Candidates for what comes next, in no order:
+All five planned phases are built. Candidates for what comes next, in no order:
 - a full breached-password list and push or email alerts for failed sign-ins
 - checking the carrier APIs with real keys, and moving to USPS Tracking v3r2 before 31 July 2027
-- reports over time: profit by month, by category and by marketplace
+- profit reports by month, category and marketplace (the Budget covers cash in and out, not profit per item)
+- the alternatives to the Phase 5 defaults if they're wanted: a public repair status page, sales tax on repairs, or stored device passcodes
 
 ## Working on it
 
-The setup steps are in [`DEPLOY.md`](DEPLOY.md#developing-locally). In short: install Node.js 24, run `npm ci --ignore-scripts`, then `npm run dev`. The first start prints a one-time setup link. `npm run seed:demo` adds sample inventory.
+The setup steps are in [`DEPLOY.md`](DEPLOY.md#developing-locally). In short: install Node.js 24, run `npm ci --ignore-scripts`, then `npm run dev`. The first start prints a one-time setup link. `npm run seed:demo` adds sample inventory, purchases, tools, repair customers and tickets, and expenses.
 
 Run these checks before opening a PR:
 

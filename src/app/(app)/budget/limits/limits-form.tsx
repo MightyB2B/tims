@@ -15,7 +15,9 @@ export function LimitsForm({ action, initial }: { action: (prev: FormState, form
           {Object.entries(BUCKET).map(([b, label]) => (
             <label key={b} className="flex items-center justify-between gap-3 border-b border-line py-1.5 text-[14px] last:border-0">
               <span>{label}</span>
-              <Input name={`limit_${b}`} inputMode="decimal" defaultValue={v[`limit_${b}`]} placeholder="No limit" aria-label={`Monthly limit for ${label}`} className="w-32 text-right" />
+              <span className="w-32 flex-none">
+                <Input name={`limit_${b}`} inputMode="decimal" defaultValue={v[`limit_${b}`]} placeholder="No limit" aria-label={`Monthly limit for ${label}`} className="text-right" />
+              </span>
             </label>
           ))}
         </div>

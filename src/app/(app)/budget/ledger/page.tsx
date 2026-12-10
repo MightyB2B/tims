@@ -57,12 +57,12 @@ export default async function LedgerPage({ searchParams }: PageProps<"/budget/le
         </div>
       ) : null}
       <PeriodTabs base="/budget/ledger" period={period} keep={keep} />
-      <form action="/budget/ledger" className="mb-3 flex gap-2">
+      <form action="/budget/ledger" className="mb-3 flex flex-wrap gap-2 sm:flex-nowrap">
         {Object.entries(Object.fromEntries(new URLSearchParams(period.query))).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}
-        <input name="q" defaultValue={q} placeholder="Filter by name, vendor, order, ticket or tag…" aria-label="Filter the ledger" className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 outline-none focus:border-acc" />
-        <select name="kind" defaultValue={kind ?? ""} aria-label="Kind" className="h-11 rounded-lg border border-line bg-bg px-3 text-[14px]">
+        <input name="q" defaultValue={q} placeholder="Filter by name, vendor, order, ticket or tag…" aria-label="Filter the ledger" className="h-11 w-full min-w-0 rounded-lg border sm:w-auto sm:flex-1 border-line bg-bg px-3 outline-none focus:border-acc" />
+        <select name="kind" defaultValue={kind ?? ""} aria-label="Kind" className="h-11 min-w-0 flex-1 rounded-lg sm:flex-none border border-line bg-bg px-3 text-[14px]">
           <option value="">Everything</option>
           {Object.entries(KINDS).map(([k, l]) => (
             <option key={k} value={k}>
