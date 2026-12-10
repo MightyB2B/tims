@@ -49,6 +49,19 @@ export type AuditAction =
   | "tool.retired"
   | "tool.restored"
   | "tool.deleted"
+  | "customer.created"
+  | "customer.updated"
+  | "customer.deleted"
+  | "device.created"
+  | "device.updated"
+  | "ticket.created"
+  | "ticket.updated"
+  | "ticket.status"
+  | "ticket.part_added"
+  | "ticket.part_removed"
+  | "ticket.payment"
+  | "ticket.refund"
+  | "shop.updated"
   | "export";
 
 /** The client IP as set by Caddy (X-Real-IP). Never trusted for authorization, only recorded. */

@@ -15,7 +15,7 @@ import { MAX_PARTS, partOutCosts } from "@/lib/testing";
 export type PartRow = { name: string; kind: string; categoryId: string; partNumber: string; marking: string; value: string };
 export type PartOutState = { error?: string; rows?: PartRow[]; fields?: Record<string, string> } | undefined;
 
-const GONE = ["parted_out", "sold", "scrapped"];
+const GONE = ["parted_out", "sold", "scrapped", "used"];
 const CHILD_STATUSES = ["in_stock", "received", "for_parts"] as const;
 
 function readRows(form: FormData): PartRow[] {

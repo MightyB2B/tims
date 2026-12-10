@@ -3,12 +3,13 @@
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, ClipboardCheck, Home, Kanban, Library, LayoutGrid, LogOut, QrCode, ScanLine, ScrollText, Search, Shield, ShoppingCart, Users, Wrench } from "lucide-react";
+import { Boxes, ClipboardCheck, Home, Kanban, Library, LayoutGrid, LogOut, QrCode, ScanLine, ScrollText, Search, Settings, Shield, ShoppingCart, Store, Users, Wrench } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/actions";
 import { cx } from "@/components/ui";
 
 const MAIN = [
   { href: "/", label: "Home", icon: Home },
+  { href: "/store", label: "Storefront", icon: Store },
   { href: "/pipeline", label: "Pipeline", icon: Kanban },
   { href: "/testing", label: "Testing", icon: ClipboardCheck },
   { href: "/purchases", label: "Purchases", icon: ShoppingCart },
@@ -20,6 +21,7 @@ const MAIN = [
 ];
 const OWNER = [
   { href: "/settings/users", label: "Users", icon: Users },
+  { href: "/settings/shop", label: "Shop details", icon: Settings },
   { href: "/settings/audit", label: "Audit log", icon: ScrollText },
 ];
 
@@ -42,7 +44,7 @@ export function Nav({ user }: { user: { username: string; role: string } }) {
   const isMac = useIsMac();
   const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   // Scanning moves items, so Viewers don't get it.
-  const main = user.role === "viewer" ? MAIN : [MAIN[0], { href: "/scan", label: "Scan", icon: ScanLine }, ...MAIN.slice(1)];
+  const main = user.role === "viewer" ? MAIN : [MAIN[0], MAIN[1], { href: "/scan", label: "Scan", icon: ScanLine }, ...MAIN.slice(2)];
   const links = [...main, ...(user.role === "owner" ? OWNER : [])];
 
   return (

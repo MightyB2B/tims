@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { item, location, tool } from "@/db/schema";
+import { customer, item, location, repairTicket, tool } from "@/db/schema";
 import { getItemByTag, locationLabel, logEvent } from "@/lib/inventory";
 import { STATUS } from "@/lib/labels";
 import { parseScan } from "@/lib/selling";
@@ -13,6 +13,7 @@ import { assertUser } from "@/lib/session";
 export type ScanResult =
   | { kind: "location"; code: string; name: string; path: string }
   | { kind: "item"; tag: string; href: string; name: string; status: string; path: string; moved: boolean; already: boolean; coverPhotoId: string | null }
+  | { kind: "open"; href: string; code: string }
   | { kind: "error"; message: string };
 
 const Input = z.object({ raw: z.string().max(300), into: z.string().max(20).nullable() });
@@ -27,6 +28,15 @@ export async function scanAction(raw: string, into: string | null): Promise<Scan
   if (!p.success) return { kind: "error", message: "That scan was too long to be a TIMS label." };
   const s = parseScan(p.data.raw);
   if (!s) return { kind: "error", message: "That isn't a TIMS label." };
+  // A repair receipt or device tag opens its ticket; nothing is moved.
+  if (s.kind === "ticket") {
+    const t = await db.query.repairTicket.findFirst({ where: eq(repairTicket.code, s.code), columns: { code: true } });
+    return t ? { kind: "open", href: `/store/tickets/${t.code}`, code: t.code } : { kind: "error", message: `No repair has the code ${s.code}.` };
+  }
+  if (s.kind === "customer") {
+    const c = await db.query.customer.findFirst({ where: eq(customer.code, s.code), columns: { code: true } });
+    return c ? { kind: "open", href: `/store/customers/${c.code}`, code: c.code } : { kind: "error", message: `No customer has the code ${s.code}.` };
+  }
   const all = await db.select().from(location);
 
   if (s.kind === "location") {
@@ -55,7 +65,7 @@ export async function scanAction(raw: string, into: string | null): Promise<Scan
   const base = { kind: "item" as const, tag: it.tag, href: `/items/${it.tag}`, name: it.name, status: it.status, coverPhotoId: it.coverPhotoId };
 
   if (!target) return { ...base, path: locationLabel(all, it.locationId), moved: false, already: false };
-  if (["sold", "scrapped", "parted_out"].includes(it.status)) return { kind: "error", message: `${it.tag} is ${STATUS[it.status]?.label.toLowerCase()}, so it wasn't moved.` };
+  if (["sold", "scrapped", "parted_out", "used"].includes(it.status)) return { kind: "error", message: `${it.tag} is ${STATUS[it.status]?.label.toLowerCase()}, so it wasn't moved.` };
   const path = locationLabel(all, target.id);
   if (it.locationId === target.id) return { ...base, path, moved: false, already: true };
 

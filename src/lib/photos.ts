@@ -19,7 +19,7 @@ export class PhotoError extends Error {}
  * Validate an upload from its actual bytes (not its name or declared type), then re-encode it.
  * Re-encoding drops everything but pixels: EXIF, GPS location, embedded scripts or polyglot payloads.
  */
-export type PhotoOwner = { itemId: number } | { toolId: number };
+export type PhotoOwner = { itemId: number } | { toolId: number } | { ticketId: number };
 
 export async function savePhoto(file: File, owner: number | PhotoOwner, userId: string) {
   const o: PhotoOwner = typeof owner === "number" ? { itemId: owner } : owner;
@@ -47,7 +47,7 @@ export async function savePhoto(file: File, owner: number | PhotoOwner, userId: 
   if ("itemId" in o) {
     const row = await db.query.item.findFirst({ where: eq(item.id, o.itemId), columns: { coverPhotoId: true } });
     if (row && !row.coverPhotoId) await db.update(item).set({ coverPhotoId: id }).where(eq(item.id, o.itemId));
-  } else {
+  } else if ("toolId" in o) {
     const row = await db.query.tool.findFirst({ where: eq(tool.id, o.toolId), columns: { coverPhotoId: true } });
     if (row && !row.coverPhotoId) await db.update(tool).set({ coverPhotoId: id }).where(eq(tool.id, o.toolId));
   }

@@ -36,3 +36,11 @@ test("TIMS codes are recognised whatever the case", () => {
   assert.equal(codeKind("wii console"), null);
   assert.equal(codeKind("PO-"), null);
 });
+
+test("storefront prefixes and codes", () => {
+  assert.deepEqual(parseQuery("c: jane"), { kind: "customer", text: "jane" });
+  assert.deepEqual(parseQuery("t: screen"), { kind: "ticket", text: "screen" });
+  assert.deepEqual(parseQuery("d: iphone"), { kind: "device", text: "iphone" });
+  assert.deepEqual(codeKind("rt-0004"), { kind: "ticket", code: "RT-0004" });
+  assert.deepEqual(codeKind("CU-0012"), { kind: "customer", code: "CU-0012" });
+});

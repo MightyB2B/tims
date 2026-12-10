@@ -13,7 +13,7 @@ import { assertUser } from "@/lib/session";
 
 export type SellState = { error?: string; ok?: string; fields?: Record<string, string> } | undefined;
 
-const NOT_SELLABLE = ["parted_out", "scrapped", "ordered", "in_transit"];
+const NOT_SELLABLE = ["parted_out", "scrapped", "ordered", "in_transit", "used"];
 
 function fieldsOf(form: FormData) {
   const out: Record<string, string> = {};

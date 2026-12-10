@@ -5,7 +5,9 @@ import { csvMoney, itemProfit, toCsv } from "@/lib/selling";
 import { hasRole } from "@/lib/roles";
 import { getCurrentUser } from "@/lib/session";
 
-const KINDS = ["items", "purchases", "sales"] as const;
+const KINDS = ["items", "purchases", "sales", "customers"] as const;
+/** Customer contact details are personal data, so only the Owner can export them. */
+const OWNER_ONLY: Kind[] = ["customers"];
 type Kind = (typeof KINDS)[number];
 
 const iso = (ms: number | null) => (ms === null || ms === undefined ? "" : new Date(ms).toISOString().slice(0, 10));
@@ -49,6 +51,20 @@ const ITEMS_SQL = `
   LEFT JOIN purchase_order po ON po.id = pl.po_id`;
 
 function build(kind: Kind): { header: string[]; rows: unknown[][] } {
+  if (kind === "customers") {
+    const rows = sqlite
+      .prepare(
+        `SELECT c.code, c.name, c.phone, c.email, c.address, c.contact_pref AS pref, c.created_at AS createdAt,
+           (SELECT count(*) FROM device d WHERE d.customer_id = c.id) AS devices,
+           (SELECT count(*) FROM repair_ticket t WHERE t.customer_id = c.id) AS tickets
+         FROM customer c WHERE c.anonymized_at IS NULL ORDER BY c.id`,
+      )
+      .all() as { code: string; name: string; phone: string | null; email: string | null; address: string | null; pref: string; createdAt: number; devices: number; tickets: number }[];
+    return {
+      header: ["Code", "Name", "Phone", "Email", "Address", "Contact by", "Devices", "Repairs", "Added"],
+      rows: rows.map((r) => [r.code, r.name, r.phone, r.email, r.address, r.pref, r.devices, r.tickets, iso(r.createdAt)]),
+    };
+  }
   if (kind === "purchases") {
     const rows = sqlite
       .prepare(
@@ -78,13 +94,14 @@ function build(kind: Kind): { header: string[]; rows: unknown[][] } {
   };
 }
 
-/** CSV downloads for Owners and Editors. Every export is written to the audit log. */
+/** CSV downloads for Owners and Editors (customers: Owner only). Every export is written to the audit log, and toCsv defuses formulas. */
 export async function GET(_request: Request, ctx: RouteContext<"/api/export/[kind]">) {
   const user = await getCurrentUser();
   if (!user) return new NextResponse("Not signed in", { status: 401 });
   if (!hasRole(user.role, "editor")) return new NextResponse("Not allowed", { status: 403 });
   const kind = (await ctx.params).kind as Kind;
   if (!KINDS.includes(kind)) return new NextResponse("Not found", { status: 404 });
+  if (OWNER_ONLY.includes(kind) && user.role !== "owner") return new NextResponse("Not allowed", { status: 403 });
 
   const { header, rows } = build(kind);
   await audit("export", { userId: user.id, actor: user.username, target: kind, detail: { rows: rows.length } });

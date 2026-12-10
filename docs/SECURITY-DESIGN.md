@@ -55,6 +55,17 @@ TIMS follows NIST SP 800-63B-4:
 - **Reset links.** The Owner can issue one-time password reset links, so no email server is needed.
 - **Anyone locked out, including the Owner.** `docker compose exec tims node scripts/reset-link.mjs <username>` prints a one-time reset link, valid for 1 hour. Add `--reset-two-step` if the phone and backup codes are lost too. It needs shell access to the server and is written to the audit log.
 
+## Customer data
+
+The Storefront keeps repair customers' personal data, so it gets these rules:
+
+- **What's kept:** name, phone, email, an optional address, how they like to be contacted, and notes. Devices record brand, model, serial and IMEI. **Device passcodes are never stored**; a ticket records only whether the customer will unlock the device when asked.
+- **Who sees it:** Owners and Editors. Viewers see customer names, devices and tickets, but phone numbers, emails and addresses are removed on the server before the page or search result is built, including on printed receipts.
+- **Out of URLs and logs:** the Storefront search and the ⌘K search send what's typed in a POST body (a server action and `POST /api/search`), so names and phone numbers don't reach the address bar or Caddy's access log. "Add new customer" is filled in on the page, not through a link. Customer pages use the `CU-` code in their URL, never a name. The audit log records customer codes and which fields changed, never the values.
+- **Deleting a customer:** Owner only. Their name becomes "Deleted customer" and phone, email, address and notes are cleared from the database (not just hidden). Their tickets and payments stay for the books. Deleted customers never match a search. The deletion is audited.
+- **Exports:** customers are in no CSV export except `/api/export/customers`, which is Owner only, audited, and defuses spreadsheet formulas like every export.
+- **Audit:** creating and editing customers and devices, creating tickets, status changes, parts added or removed, payments and refunds, and shop-detail changes are all written to the audit log.
+
 ## OWASP Top 10:2025 mapping
 
 | Risk | Controls in TIMS |

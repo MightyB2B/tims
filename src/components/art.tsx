@@ -1,5 +1,5 @@
 /** Category drawings, shown wherever an Item has no photo yet. Shared gradients live in <ArtDefs/>. */
-export type ArtKind = "console" | "console_dark" | "handheld" | "laptop" | "board" | "drive" | "psu" | "chip" | "module" | "shell" | "box" | "tool";
+export type ArtKind = "console" | "console_dark" | "handheld" | "laptop" | "board" | "drive" | "psu" | "chip" | "module" | "shell" | "box" | "tool" | "phone" | "tablet";
 
 export function ArtDefs() {
   return (
@@ -160,6 +160,24 @@ const PIECES: Record<ArtKind, React.ReactNode> = {
         <path d="M14 21.6h15M14 24h15M14 26.4h15" stroke="#2f7f76" strokeWidth=".6" opacity=".7" />
         <rect x="12" y="20.6" width="19" height="1" rx=".5" fill="#a9e0d8" />
       </g>
+    </>
+  ),
+  phone: (
+    <>
+      <Shadow cy={45} rx={13} />
+      <rect x="21" y="3" width="22" height="41" rx="4" fill="url(#g-dark)" />
+      <rect x="23" y="6" width="18" height="35" rx="2.2" fill="url(#g-screen)" />
+      <rect x="29" y="4.2" width="6" height="1" rx=".5" fill="#0b0d0c" />
+      <path d="M25 9l12 0" stroke="#8fb5da" strokeWidth=".8" opacity=".5" />
+    </>
+  ),
+  tablet: (
+    <>
+      <Shadow cy={44.5} rx={22} />
+      <rect x="9" y="7" width="46" height="36" rx="3.5" fill="url(#g-dark)" />
+      <rect x="12" y="10" width="40" height="30" rx="1.6" fill="url(#g-screen)" />
+      <circle cx="32" cy="8.5" r=".7" fill="#0b0d0c" />
+      <path d="M15 13l14 0" stroke="#8fb5da" strokeWidth=".8" opacity=".5" />
     </>
   ),
   box: (

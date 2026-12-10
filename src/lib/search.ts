@@ -1,10 +1,11 @@
 import "server-only";
-import { asc, eq, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { contains } from "@/db/contains";
-import { category, location, model, shipment, testTemplate } from "@/db/schema";
+import { category, customer, device, location, model, repairTicket, shipment, testTemplate } from "@/db/schema";
 import { listItems } from "@/lib/inventory";
-import { LOCATION_KIND_LABEL, MARKETPLACE, PO_STATUS, STATUS } from "@/lib/labels";
+import { DEVICE_KIND, LOCATION_KIND_LABEL, MARKETPLACE, PO_STATUS, STATUS, TICKET_STATUS } from "@/lib/labels";
+import { phoneDigits } from "@/lib/repairs";
 import { listPurchases } from "@/lib/purchasing";
 import { listTools } from "@/lib/tools";
 import { codeKind, parseQuery, SEARCH_KINDS, SEARCH_LABEL, type SearchKind } from "@/lib/search-query";
@@ -16,6 +17,65 @@ type Ranked = SearchHit & { exact: boolean };
 
 const same = (a: string | null | undefined, b: string) => !!a && a.trim().toUpperCase() === b.toUpperCase();
 const line = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
+
+/** Customers by name, email, code or phone digits. Contact details show only to Owners and Editors; deleted customers never match. */
+async function customers(text: string, code: string | null, limit: number, canSeeContact: boolean): Promise<Ranked[]> {
+  const digits = phoneDigits(text);
+  const rows = await db
+    .select()
+    .from(customer)
+    .where(and(isNull(customer.anonymizedAt), or(eq(customer.code, text.toUpperCase()), contains(customer.name, text), contains(customer.email, text), digits ? contains(customer.phoneDigits, digits) : undefined)))
+    .orderBy(desc(customer.updatedAt))
+    .limit(limit);
+  return rows.map((c) => ({
+    kind: "customer",
+    href: `/store/customers/${c.code}`,
+    title: c.name,
+    sub: line(c.code, canSeeContact && (c.phone ?? c.email)),
+    art: "phone",
+    photo: null,
+    exact: c.code === code || (!!digits && digits.length >= 7 && c.phoneDigits === digits) || same(c.email, text),
+  }));
+}
+
+async function tickets(text: string, code: string | null, limit: number): Promise<Ranked[]> {
+  const rows = await db
+    .select({ code: repairTicket.code, status: repairTicket.status, issue: repairTicket.issue, name: customer.name, kind: device.kind, brand: device.brand, model: device.model })
+    .from(repairTicket)
+    .innerJoin(customer, eq(repairTicket.customerId, customer.id))
+    .innerJoin(device, eq(repairTicket.deviceId, device.id))
+    .where(or(eq(repairTicket.code, text.toUpperCase()), contains(repairTicket.issue, text), and(isNull(customer.anonymizedAt), contains(customer.name, text))))
+    .orderBy(desc(repairTicket.createdAt))
+    .limit(limit);
+  return rows.map((t) => ({
+    kind: "ticket",
+    href: `/store/tickets/${t.code}`,
+    title: [t.brand, t.model].filter(Boolean).join(" "),
+    sub: line(t.code, t.name, TICKET_STATUS[t.status]?.label),
+    art: DEVICE_KIND[t.kind]?.art ?? "box",
+    photo: null,
+    exact: t.code === code,
+  }));
+}
+
+async function devices(text: string, limit: number): Promise<Ranked[]> {
+  const rows = await db
+    .select({ kind: device.kind, brand: device.brand, model: device.model, serial: device.serial, imei: device.imei, name: customer.name, code: customer.code })
+    .from(device)
+    .innerJoin(customer, eq(device.customerId, customer.id))
+    .where(and(isNull(customer.anonymizedAt), or(contains(device.serial, text), contains(device.imei, text), contains(device.model, text), contains(device.brand, text))))
+    .orderBy(desc(device.createdAt))
+    .limit(limit);
+  return rows.map((d) => ({
+    kind: "device",
+    href: `/store/customers/${d.code}`,
+    title: [d.brand, d.model].filter(Boolean).join(" "),
+    sub: line(d.serial && `S/N ${d.serial}`, d.imei && `IMEI ${d.imei}`, d.name),
+    art: DEVICE_KIND[d.kind]?.art ?? "box",
+    photo: null,
+    exact: same(d.serial, text) || same(d.imei, text.replace(/\s/g, "")),
+  }));
+}
 
 async function items(text: string, code: string | null, limit: number): Promise<Ranked[]> {
   const rows = await listItems({ q: text, limit });
@@ -106,7 +166,7 @@ async function checklists(text: string, limit: number): Promise<Ranked[]> {
  * Searches every kind of record, or just one when the text starts with a prefix such as "po:".
  * Groups that hold an exact match (a code, serial, order or tracking number) come first, with that match at the top.
  */
-export async function search(raw: string, perKind = 5): Promise<SearchGroup[]> {
+export async function search(raw: string, perKind = 5, canSeeContact = false): Promise<SearchGroup[]> {
   const { kind, text } = parseQuery(raw);
   if (!text) return [];
   const limit = kind ? 20 : perKind;
@@ -115,6 +175,9 @@ export async function search(raw: string, perKind = 5): Promise<SearchGroup[]> {
   const want = (k: SearchKind) => !kind || kind === k;
 
   const runs: Record<SearchKind, () => Promise<Ranked[]>> = {
+    ticket: () => tickets(text, codeFor("ticket"), limit),
+    customer: () => customers(text, codeFor("customer"), limit, canSeeContact),
+    device: () => devices(text, limit),
     item: () => items(text, codeFor("item"), limit),
     purchase: () => purchases(text, codeFor("purchase"), limit),
     tool: () => tools(text, codeFor("tool"), limit),

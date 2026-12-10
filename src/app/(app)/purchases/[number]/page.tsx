@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { repairTicket } from "@/db/schema";
 import { ExternalLink, PackageCheck, Pencil, Printer, RefreshCw, Trash2, Wrench } from "lucide-react";
 import { Art } from "@/components/art";
 import { ItemCard, ItemGrid } from "@/components/item-card";
@@ -27,6 +30,8 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
   const sp = await searchParams;
   const p = await getPurchase(number);
   if (!p) notFound();
+  const ticketIds = [...new Set(p.lines.map((l) => l.line.ticketId).filter((x): x is number => x !== null))];
+  const ticketCodes = new Map((ticketIds.length ? await db.select({ id: repairTicket.id, code: repairTicket.code }).from(repairTicket).where(inArray(repairTicket.id, ticketIds)) : []).map((t) => [t.id, t.code]));
   const { po, lines, shipments, items, tools } = p;
   const roll = items.length ? await purchaseRollup(po.id) : null;
 
@@ -132,6 +137,15 @@ export default async function PurchasePage({ params, searchParams }: PageProps<"
                       <b className="block truncate text-[14px] font-medium">{line.description}</b>
                       <span className="block text-[12.5px] text-mute">
                         {line.kind !== "stock" ? <>{LINE_KIND[line.kind]?.label} · </> : null}
+                        {line.ticketId && ticketCodes.has(line.ticketId) ? (
+                          <>
+                            for{" "}
+                            <Link href={`/store/tickets/${ticketCodes.get(line.ticketId)}`} className="font-mono hover:underline">
+                              {ticketCodes.get(line.ticketId)}
+                            </Link>{" "}
+                            ·{" "}
+                          </>
+                        ) : null}
                         {line.qty} × {money(line.unitPriceCents)}
                         {categoryName ? ` · ${categoryName}` : ""}
                       </span>

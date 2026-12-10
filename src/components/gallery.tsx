@@ -24,7 +24,8 @@ export function Gallery({
   art: string | null;
   canEdit: boolean;
   onAdd: (prev: PhotoState, form: FormData) => Promise<PhotoState>;
-  onCover: (photoId: string) => Promise<void>;
+  /** Leave out for records without a cover photo, such as repair tickets. */
+  onCover?: (photoId: string) => Promise<void>;
   onRemove: (photoId: string) => Promise<void>;
 }) {
   const [current, setCurrent] = useState<string | null>(cover ?? photos[0] ?? null);
@@ -47,7 +48,7 @@ export function Gallery({
         </span>
         {canEdit && shown ? (
           <div className="absolute left-2.5 top-2.5 flex gap-1.5">
-            {shown !== cover ? (
+            {onCover && shown !== cover ? (
               <button type="button" disabled={pending} onClick={() => start(() => onCover(shown))} className="flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-win px-3 text-[12.5px]">
                 <Star className="size-3.5" aria-hidden /> Make cover
               </button>

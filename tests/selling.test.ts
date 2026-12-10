@@ -76,3 +76,17 @@ test("CSV cells are quoted and formulas defused", () => {
   assert.equal(csvCell("line\nbreak"), '"line\nbreak"');
   assert.equal(toCsv(["a", "b"], [[1, "x"]]), "a,b\r\n1,x\r\n");
 });
+
+test("a part used in a repair leaves the stock value", () => {
+  const r = rollup([n({ id: 1, status: "in_stock", costCents: 1325 }), n({ id: 2, status: "used", costCents: 900 })]);
+  assert.equal(r.inStockCents, 1325);
+  assert.equal(r.writtenOffCents, 0);
+  assert.equal(r.profitCents, 0); // its cost is the repair ticket's, not a loss
+});
+
+test("receipts and customer cards scan to their ticket or customer", () => {
+  assert.deepEqual(parseScan("https://tims.example.com/s/RT-0004"), { kind: "ticket", code: "RT-0004" });
+  assert.deepEqual(parseScan("rt-12"), { kind: "ticket", code: "RT-12" });
+  assert.deepEqual(parseScan("https://tims.example.com/store/customers/CU-0002"), { kind: "customer", code: "CU-0002" });
+  assert.deepEqual(parseScan("CU-0002"), { kind: "customer", code: "CU-0002" });
+});

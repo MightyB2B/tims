@@ -34,10 +34,20 @@ export function nextToolCode() {
   return `TL-${String(nextNumber("tool")).padStart(4, "0")}`;
 }
 
+export function nextCustomerCode() {
+  return `CU-${String(nextNumber("customer")).padStart(4, "0")}`;
+}
+
+export function nextTicketCode() {
+  return `RT-${String(nextNumber("ticket")).padStart(4, "0")}`;
+}
+
 export const TAG_RE = /^[A-Z0-9]{1,12}-\d{1,9}$/;
 export const LOC_RE = /^L-\d{1,9}$/;
 export const PO_RE = /^PO-\d{1,9}$/;
 export const TOOL_RE = /^TL-\d{1,9}$/;
+export const CUSTOMER_RE = /^CU-\d{1,9}$/;
+export const TICKET_RE = /^RT-\d{1,9}$/;
 
 /* ───────── reads ───────── */
 

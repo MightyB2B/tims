@@ -1,10 +1,10 @@
-import { inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { item, location, tool } from "@/db/schema";
+import { customer, device, item, location, repairTicket, tool } from "@/db/schema";
 import { Qr } from "@/components/qr";
 import { ButtonLink, Empty, PageHead } from "@/components/ui";
 import { env } from "@/lib/env";
-import { LOC_RE, TAG_RE, TOOL_RE } from "@/lib/inventory";
+import { LOC_RE, TAG_RE, TICKET_RE, TOOL_RE } from "@/lib/inventory";
 import { requireUser } from "@/lib/session";
 import { PrintButton } from "./print-button";
 
@@ -21,12 +21,22 @@ export default async function PrintLabelsPage({ searchParams }: PageProps<"/labe
   const tags = list(sp.items, TAG_RE);
   const codes = list(sp.locations, LOC_RE);
   const toolCodes = list(sp.tools, TOOL_RE);
-  const [items, locs, tools] = await Promise.all([
+  const ticketCodes = list(sp.tickets, TICKET_RE);
+  const [items, locs, tools, tickets] = await Promise.all([
     tags.length ? db.select({ code: item.tag, name: item.name, sub: item.partNumber }).from(item).where(inArray(item.tag, tags)) : [],
     codes.length ? db.select({ code: location.code, name: location.name, sub: location.kind }).from(location).where(inArray(location.code, codes)) : [],
     toolCodes.length ? db.select({ code: tool.code, name: tool.name, sub: tool.serial }).from(tool).where(inArray(tool.code, toolCodes)) : [],
+    // A device tag: which device, and whose. No contact details.
+    ticketCodes.length
+      ? db
+          .select({ code: repairTicket.code, name: sql<string>`trim(coalesce(${device.brand}, '') || ' ' || ${device.model})`, sub: customer.name })
+          .from(repairTicket)
+          .innerJoin(device, eq(repairTicket.deviceId, device.id))
+          .innerJoin(customer, eq(repairTicket.customerId, customer.id))
+          .where(inArray(repairTicket.code, ticketCodes))
+      : [],
   ]);
-  const labels = [...locs, ...items, ...tools];
+  const labels = [...locs, ...items, ...tools, ...tickets];
 
   return (
     <>

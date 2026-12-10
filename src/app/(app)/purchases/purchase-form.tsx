@@ -111,8 +111,9 @@ export function PurchaseForm({
                 <fieldset key={l.key} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-6 sm:items-end">
                   <legend className="sr-only">Line {i + 1}</legend>
                   <input type="hidden" name="line_id" value={l.id} />
+                  <input type="hidden" name="line_ticket" value={l.kind === "part" ? (l.ticket ?? "") : ""} />
                   <div className="sm:col-span-6">
-                    <Field label="Description" htmlFor={`d${l.key}`}>
+                    <Field label="Description" htmlFor={`d${l.key}`} hint={l.ticket && l.kind === "part" ? <>For repair <span className="font-mono">{l.ticket}</span>. It&apos;s set aside for that job when it arrives.</> : undefined}>
                       <Input id={`d${l.key}`} name="line_description" value={l.description} onChange={(e) => set(l.key, { description: e.target.value })} maxLength={120} placeholder="Nintendo Wii, white" />
                     </Field>
                   </div>

@@ -11,7 +11,34 @@ export const STATUS: Record<string, { label: string; tone: Tone }> = {
   listed: { label: "Listed", tone: "tr" },
   sold: { label: "Sold", tone: "neu" },
   scrapped: { label: "Scrapped", tone: "neu" },
+  used: { label: "Used in repair", tone: "neu" },
 };
+
+/** Repair ticket status: grey at the ends, amber while you're working on it, blue while it waits on someone else. */
+export const TICKET_STATUS: Record<string, { label: string; tone: Tone }> = {
+  checked_in: { label: "Checked in", tone: "neu" },
+  diagnosing: { label: "Diagnosing", tone: "tst" },
+  waiting_customer: { label: "Waiting on customer", tone: "tr" },
+  waiting_parts: { label: "Waiting on parts", tone: "tr" },
+  repairing: { label: "Repairing", tone: "tst" },
+  ready: { label: "Ready for pickup", tone: "ok" },
+  collected: { label: "Collected", tone: "neu" },
+  unrepairable: { label: "Can't repair", tone: "bad" },
+  cancelled: { label: "Cancelled", tone: "neu" },
+};
+
+export const DEVICE_KIND: Record<string, { label: string; art: string }> = {
+  phone: { label: "Phone", art: "phone" },
+  tablet: { label: "Tablet", art: "tablet" },
+  laptop: { label: "Laptop", art: "laptop" },
+  console: { label: "Console", art: "console" },
+  handheld: { label: "Handheld", art: "handheld" },
+  other: { label: "Other", art: "box" },
+};
+
+export const CONTACT_PREF: Record<string, string> = { phone: "Call", text: "Text", email: "Email" };
+export const PAYMENT_KIND: Record<string, string> = { deposit: "Deposit", payment: "Payment", refund: "Refund" };
+export const PAYMENT_METHOD: Record<string, string> = { cash: "Cash", card: "Card", other: "Other" };
 
 export const TEST: Record<string, { label: string; tone: Tone }> = {
   untested: { label: "Untested", tone: "neu" },

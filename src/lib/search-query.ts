@@ -1,9 +1,12 @@
 /** Pure helpers for search: reading what was typed. No database access, so they're unit tested. */
 
-export const SEARCH_KINDS = ["item", "purchase", "tool", "location", "model", "checklist"] as const;
+export const SEARCH_KINDS = ["ticket", "customer", "device", "item", "purchase", "tool", "location", "model", "checklist"] as const;
 export type SearchKind = (typeof SEARCH_KINDS)[number];
 
 export const SEARCH_LABEL: Record<SearchKind, string> = {
+  ticket: "Repairs",
+  customer: "Customers",
+  device: "Devices",
   item: "Items",
   purchase: "Purchases",
   tool: "Tools",
@@ -25,6 +28,11 @@ export const PREFIXES: Record<string, SearchKind> = {
   ck: "checklist",
   tl: "tool",
   tool: "tool",
+  c: "customer",
+  cu: "customer",
+  t: "ticket",
+  rt: "ticket",
+  d: "device",
 };
 
 export const MAX_QUERY = 80;
@@ -47,10 +55,12 @@ const CODES: { kind: SearchKind; re: RegExp }[] = [
   { kind: "purchase", re: /^PO-\d{1,9}$/ },
   { kind: "location", re: /^L-\d{1,9}$/ },
   { kind: "tool", re: /^TL-\d{1,9}$/ },
+  { kind: "ticket", re: /^RT-\d{1,9}$/ },
+  { kind: "customer", re: /^CU-\d{1,9}$/ },
   { kind: "item", re: /^[A-Z0-9]{1,12}-\d{1,9}$/ }, // item tags; checked last because the pattern is broad
 ];
 
-/** Recognises a TIMS code (PO-0007, L-0003, TL-0002, TIMS-00042), ignoring case and spaces around it. */
+/** Recognises a TIMS code (PO-0007, L-0003, TL-0002, RT-0004, CU-0012, TIMS-00042), ignoring case and spaces around it. */
 export function codeKind(text: string): { kind: SearchKind; code: string } | null {
   const code = text.trim().toUpperCase();
   const hit = CODES.find((c) => c.re.test(code));

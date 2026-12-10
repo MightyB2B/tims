@@ -136,10 +136,10 @@ export const auditLog = sqliteTable(
 /* ───────────── Inventory ───────────── */
 
 export const ITEM_STATUSES = [
-  "ordered", "in_transit", "received", "testing", "in_stock", "for_parts", "parted_out", "listed", "sold", "scrapped",
+  "ordered", "in_transit", "received", "testing", "in_stock", "for_parts", "parted_out", "listed", "sold", "scrapped", "used",
 ] as const;
 export const TEST_RESULTS = ["untested", "working", "partial", "dead"] as const;
-export const ART_KINDS = ["console", "console_dark", "handheld", "laptop", "board", "drive", "psu", "chip", "module", "shell", "box", "tool"] as const;
+export const ART_KINDS = ["console", "console_dark", "handheld", "laptop", "board", "drive", "psu", "chip", "module", "shell", "box", "tool", "phone", "tablet"] as const;
 export const LOCATION_KINDS = ["room", "shelf", "bin", "box", "other"] as const;
 
 /** A test checklist. steps is JSON: { q: string; hint?: string }[]. */
@@ -254,6 +254,8 @@ export const photo = sqliteTable(
     id: text("id").primaryKey(), // random UUID, also the file name
     itemId: integer("item_id").references(() => item.id, { onDelete: "cascade" }),
     toolId: integer("tool_id").references((): AnySQLiteColumn => tool.id, { onDelete: "cascade" }),
+    /** Intake photos: the device's condition when it was dropped off. */
+    ticketId: integer("ticket_id").references((): AnySQLiteColumn => repairTicket.id, { onDelete: "cascade" }),
     width: integer("width").notNull(),
     height: integer("height").notNull(),
     bytes: integer("bytes").notNull(),
@@ -261,7 +263,7 @@ export const photo = sqliteTable(
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     createdAt: ts("created_at").notNull().default(now),
   },
-  (t) => [index("photo_item_idx").on(t.itemId), index("photo_tool_idx").on(t.toolId)],
+  (t) => [index("photo_item_idx").on(t.itemId), index("photo_tool_idx").on(t.toolId), index("photo_ticket_idx").on(t.ticketId)],
 );
 
 /** Item history: drives the timeline and, later, undo. */
@@ -355,6 +357,8 @@ export const purchaseLine = sqliteTable(
     qty: integer("qty").notNull().default(1),
     unitPriceCents: integer("unit_price_cents").notNull().default(0),
     receivedQty: integer("received_qty").notNull().default(0),
+    /** For repair parts bought for one job: the ticket they're reserved for when they arrive. */
+    ticketId: integer("ticket_id").references((): AnySQLiteColumn => repairTicket.id, { onDelete: "set null" }),
     /** This line's share of the order's shipping, fees and tax. */
     allocatedCents: integer("allocated_cents").notNull().default(0),
     sort: integer("sort").notNull().default(0),
@@ -409,3 +413,136 @@ export const tool = sqliteTable(
   },
   (t) => [uniqueIndex("tool_code_uq").on(t.code), index("tool_purchase_line_idx").on(t.purchaseLineId)],
 );
+
+/* ───────────── Storefront ───────────── */
+
+/** How a customer prefers to hear from you. */
+export const CONTACT_PREFS = ["phone", "text", "email"] as const;
+/** What a customer's device is, which picks its drawing. */
+export const DEVICE_KINDS = ["phone", "tablet", "laptop", "console", "handheld", "other"] as const;
+/**
+ * A repair ticket's life: checked in → diagnosing → waiting on the customer's go-ahead or on parts →
+ * repairing → ready → collected. Can't repair and cancelled also close it.
+ */
+export const TICKET_STATUSES = ["checked_in", "diagnosing", "waiting_customer", "waiting_parts", "repairing", "ready", "collected", "unrepairable", "cancelled"] as const;
+export const PAYMENT_KINDS = ["deposit", "payment", "refund"] as const;
+export const PAYMENT_METHODS = ["cash", "card", "other"] as const;
+
+/**
+ * A repair customer. Contact details are personal data: they're shown only to Owners and Editors,
+ * kept out of URLs, and cleared (not just hidden) when the Owner deletes the customer.
+ */
+export const customer = sqliteTable(
+  "customer",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    code: text("code").notNull(), // CU-0001
+    name: text("name").notNull(),
+    phone: text("phone"),
+    /** Digits only, so any way of typing the number finds it. */
+    phoneDigits: text("phone_digits"),
+    email: text("email"),
+    address: text("address"),
+    contactPref: text("contact_pref", { enum: CONTACT_PREFS }).notNull().default("phone"),
+    notes: text("notes"),
+    anonymizedAt: ts("anonymized_at"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().default(now),
+    updatedAt: ts("updated_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("customer_code_uq").on(t.code), index("customer_phone_idx").on(t.phoneDigits), index("customer_name_idx").on(t.name)],
+);
+
+export const device = sqliteTable(
+  "device",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    customerId: integer("customer_id").notNull().references(() => customer.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: DEVICE_KINDS }).notNull().default("phone"),
+    brand: text("brand"),
+    model: text("model").notNull(),
+    serial: text("serial"),
+    imei: text("imei"),
+    color: text("color"),
+    notes: text("notes"),
+    createdAt: ts("created_at").notNull().default(now),
+  },
+  (t) => [index("device_customer_idx").on(t.customerId), index("device_serial_idx").on(t.serial), index("device_imei_idx").on(t.imei)],
+);
+
+export const repairTicket = sqliteTable(
+  "repair_ticket",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    code: text("code").notNull(), // RT-0001
+    customerId: integer("customer_id").notNull().references(() => customer.id, { onDelete: "restrict" }),
+    deviceId: integer("device_id").notNull().references(() => device.id, { onDelete: "restrict" }),
+    status: text("status", { enum: TICKET_STATUSES }).notNull().default("checked_in"),
+    issue: text("issue").notNull(),
+    condition: text("condition"),
+    accessories: text("accessories"),
+    /** Device passcodes are never stored. This records whether the customer will unlock it when asked. */
+    customerUnlocks: bool("customer_unlocks").notNull().default(true),
+    estimateCents: integer("estimate_cents"),
+    labourCents: integer("labour_cents").notNull().default(0),
+    promisedAt: ts("promised_at"),
+    warrantyDays: integer("warranty_days").notNull().default(30),
+    resolution: text("resolution"),
+    readyAt: ts("ready_at"),
+    closedAt: ts("closed_at"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: ts("created_at").notNull().default(now),
+    updatedAt: ts("updated_at").notNull().default(now),
+  },
+  (t) => [uniqueIndex("ticket_code_uq").on(t.code), index("ticket_customer_idx").on(t.customerId), index("ticket_device_idx").on(t.deviceId), index("ticket_status_idx").on(t.status)],
+);
+
+/** A part used on a job: an Item taken from stock (its cost moves to the job) or a free-text line. */
+export const ticketPart = sqliteTable(
+  "ticket_part",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    ticketId: integer("ticket_id").notNull().references(() => repairTicket.id, { onDelete: "cascade" }),
+    itemId: integer("item_id").references(() => item.id, { onDelete: "set null" }),
+    description: text("description").notNull(),
+    costCents: integer("cost_cents").notNull().default(0),
+    priceCents: integer("price_cents").notNull().default(0),
+    createdAt: ts("created_at").notNull().default(now),
+  },
+  (t) => [index("ticket_part_ticket_idx").on(t.ticketId), index("ticket_part_item_idx").on(t.itemId)],
+);
+
+export const ticketPayment = sqliteTable(
+  "ticket_payment",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    ticketId: integer("ticket_id").notNull().references(() => repairTicket.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: PAYMENT_KINDS }).notNull(),
+    method: text("method", { enum: PAYMENT_METHODS }).notNull().default("card"),
+    amountCents: integer("amount_cents").notNull(),
+    at: ts("at").notNull().default(now),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  },
+  (t) => [index("ticket_payment_ticket_idx").on(t.ticketId), index("ticket_payment_at_idx").on(t.at)],
+);
+
+/** A ticket's timeline, like an item's. */
+export const ticketEvent = sqliteTable(
+  "ticket_event",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    ticketId: integer("ticket_id").notNull().references(() => repairTicket.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    message: text("message").notNull(),
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    at: ts("at").notNull().default(now),
+  },
+  (t) => [index("ticket_event_ticket_idx").on(t.ticketId)],
+);
+
+/** Small key/value settings, such as the shop details printed on receipts. */
+export const setting = sqliteTable("setting", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: ts("updated_at").notNull().default(now),
+});

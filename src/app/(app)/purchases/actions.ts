@@ -7,11 +7,11 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { isSafeHttpUrl } from "@/lib/links";
 import { db, sqlite } from "@/db";
-import { category, item, LINE_KINDS, location, MARKETPLACES, purchaseLine, purchaseOrder, shipment, tool } from "@/db/schema";
+import { category, item, LINE_KINDS, location, MARKETPLACES, purchaseLine, purchaseOrder, repairTicket, shipment, ticketEvent, tool } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { carrierConfigured } from "@/lib/carriers/client";
 import { detectCarrier, normalizeTracking, TRACKING_RE } from "@/lib/carriers/detect";
-import { logEvent, nextItemTag, nextPurchaseNumber, nextToolCode, PO_RE } from "@/lib/inventory";
+import { logEvent, nextItemTag, nextPurchaseNumber, nextToolCode, PO_RE, TICKET_RE } from "@/lib/inventory";
 import { LINE_KIND, MARKETPLACE, money, parseMoney } from "@/lib/labels";
 import { unitLandedCosts } from "@/lib/landed-cost";
 import { planReceive } from "@/lib/receiving";
@@ -19,7 +19,8 @@ import { checkShipment, getPurchase, recomputeAllocationSync, refreshPoStatus } 
 import { assertUser } from "@/lib/session";
 
 export type PurchaseFormState = { error?: string; fields?: Record<string, string>; lines?: LineDraft[] } | undefined;
-export type LineDraft = { id: string; description: string; kind: string; categoryId: string; qty: string; price: string; receivedQty?: number };
+/** `ticket` is the repair ticket code a part line is bought for, such as RT-0004. */
+export type LineDraft = { id: string; description: string; kind: string; categoryId: string; qty: string; price: string; receivedQty?: number; ticket?: string };
 
 const MAX_LINES = 100;
 const MAX_PARCELS = 10;
@@ -54,6 +55,7 @@ const LineInput = z.object({
   categoryId: z.coerce.number().int().positive().nullable(),
   qty: z.coerce.number().int("Quantities are whole numbers.").min(1, "Quantities start at 1.").max(1000, "Up to 1000 per line."),
   priceCents: z.number().int().min(0),
+  ticket: z.string().regex(TICKET_RE).nullable(),
 });
 
 function str(form: FormData, k: string) {
@@ -74,7 +76,8 @@ function readLines(form: FormData): LineDraft[] {
   const cats = form.getAll("line_category").map(String);
   const qtys = form.getAll("line_qty").map(String);
   const prices = form.getAll("line_price").map(String);
-  return desc.slice(0, MAX_LINES + 1).map((d, i) => ({ id: ids[i] ?? "", description: d, kind: kinds[i] || "stock", categoryId: cats[i] ?? "", qty: qtys[i] ?? "1", price: prices[i] ?? "" }));
+  const tickets = form.getAll("line_ticket").map(String);
+  return desc.slice(0, MAX_LINES + 1).map((d, i) => ({ id: ids[i] ?? "", description: d, kind: kinds[i] || "stock", categoryId: cats[i] ?? "", qty: qtys[i] ?? "1", price: prices[i] ?? "", ticket: tickets[i] ?? "" }));
 }
 
 function parseTracking(text: string | undefined) {
@@ -119,7 +122,8 @@ export async function savePurchaseAction(number: string | null, _prev: PurchaseF
   for (const d of filled) {
     const priceCents = parseMoney(d.price);
     if (priceCents === null) return fail(`The price for "${d.description.slice(0, 40) || "a line"}" should look like 12.50.`);
-    const p = LineInput.safeParse({ id: d.id || null, description: d.description, kind: d.kind, categoryId: d.categoryId || null, qty: d.qty || "1", priceCents });
+    // Only repair parts are bought for a ticket; any other kind drops the link.
+    const p = LineInput.safeParse({ id: d.id || null, description: d.description, kind: d.kind, categoryId: d.categoryId || null, qty: d.qty || "1", priceCents, ticket: d.kind === "part" && d.ticket ? d.ticket.toUpperCase() : null });
     if (!p.success) return fail(p.error.issues[0]?.message ?? "Check the lines.");
     lines.push(p.data);
   }
@@ -132,6 +136,11 @@ export async function savePurchaseAction(number: string | null, _prev: PurchaseF
 
   const tracking = parseTracking(h.tracking);
   if ("error" in tracking) return fail(tracking.error!);
+
+  const ticketCodes = [...new Set(lines.map((l) => l.ticket).filter((x): x is string => !!x))];
+  const ticketRows = ticketCodes.length ? await db.select({ id: repairTicket.id, code: repairTicket.code, status: repairTicket.status }).from(repairTicket).where(inArray(repairTicket.code, ticketCodes)) : [];
+  if (ticketRows.length !== ticketCodes.length) return fail("One of the repair tickets no longer exists.");
+  const ticketId = (code: string | null) => (code ? ticketRows.find((t) => t.code === code)!.id : null);
 
   const existing = number ? await getPurchase(number) : null;
   if (number && !existing) return fail("That order no longer exists.");
@@ -177,8 +186,9 @@ export async function savePurchaseAction(number: string | null, _prev: PurchaseF
       poNumber = nextPurchaseNumber();
       poId = db.insert(purchaseOrder).values({ ...values, number: poNumber, createdBy: user.id }).returning({ id: purchaseOrder.id }).get().id;
     }
+    const linkedBefore = new Set((existing?.lines ?? []).map((l) => l.line.ticketId).filter(Boolean));
     lines.forEach((l, i) => {
-      const v = { description: l.description, kind: l.kind, categoryId: l.categoryId, qty: l.qty, unitPriceCents: l.priceCents, sort: i };
+      const v = { description: l.description, kind: l.kind, categoryId: l.categoryId, qty: l.qty, unitPriceCents: l.priceCents, sort: i, ticketId: ticketId(l.ticket) };
       if (l.id) db.update(purchaseLine).set(v).where(and(eq(purchaseLine.id, l.id), eq(purchaseLine.poId, poId))).run();
       else db.insert(purchaseLine).values({ ...v, poId }).run();
     });
@@ -191,6 +201,14 @@ export async function savePurchaseAction(number: string | null, _prev: PurchaseF
       if (have.some((s) => s.trackingNumber === p.number)) continue;
       const id = db.insert(shipment).values({ poId, carrier: p.carrier, trackingNumber: p.number }).returning({ id: shipment.id }).get().id;
       if (carrierConfigured(p.carrier)) newParcelIds.push(id);
+    }
+
+    // A ticket with a part newly on order waits on parts, unless it's further along or closed.
+    for (const t of ticketRows) {
+      if (linkedBefore.has(t.id)) continue;
+      const moves = ["checked_in", "diagnosing", "waiting_customer", "repairing"].includes(t.status);
+      if (moves) db.update(repairTicket).set({ status: "waiting_parts", updatedAt: new Date() }).where(eq(repairTicket.id, t.id)).run();
+      db.insert(ticketEvent).values({ ticketId: t.id, type: "part", message: `Part ordered on ${poNumber}${moves ? ". Waiting on parts" : ""}`, userId: user.id }).run();
     }
 
     recomputeAllocationSync(poId);
@@ -213,6 +231,7 @@ export async function savePurchaseAction(number: string | null, _prev: PurchaseF
 
   revalidatePath("/purchases");
   revalidatePath("/pipeline");
+  if (ticketRows.length) revalidatePath("/store");
   redirect(`/purchases/${saved.poNumber}`);
 }
 
@@ -326,7 +345,7 @@ export async function receiveAction(number: string, _prev: ReceiveState, form: F
   }
   if (!picks.length) return { error: "Tick the lines that arrived." };
 
-  const created: { id: number; tag: string; name: string; cost: number; part: boolean }[] = [];
+  const created: { id: number; tag: string; name: string; cost: number; part: boolean; ticketId: number | null }[] = [];
   const tools: { id: number; code: string }[] = [];
   let supplies = 0;
   try {
@@ -371,7 +390,7 @@ export async function receiveAction(number: string, _prev: ReceiveState, form: F
             })
             .returning({ id: item.id, tag: item.tag })
             .get();
-          created.push({ id: row.id, tag: row.tag, name: line.description, cost: g.cost, part });
+          created.push({ id: row.id, tag: row.tag, name: line.description, cost: g.cost, part, ticketId: line.ticketId });
         }
         db.update(purchaseLine).set({ receivedQty: line.receivedQty + pick.count }).where(eq(purchaseLine.id, line.id)).run();
       }
@@ -384,6 +403,16 @@ export async function receiveAction(number: string, _prev: ReceiveState, form: F
   const where = `${MARKETPLACE[p.po.marketplace] ?? p.po.marketplace}${p.po.seller ? `, ${p.po.seller}` : ""}`;
   for (const c of created) {
     await logEvent(c.id, "received", `Received ${c.part ? "as a repair part " : ""}from ${p.po.number} (${where}) · landed cost ${money(c.cost)}`, user.id, { po: p.po.number });
+    // A part bought for a repair: tell the ticket it's here. It shows as "Part arrived" until it's used.
+    if (c.ticketId) {
+      const t = await db.query.repairTicket.findFirst({ where: eq(repairTicket.id, c.ticketId), columns: { code: true } });
+      if (t) {
+        await logEvent(c.id, "reserved", `Bought for repair ${t.code}`, user.id);
+        await db.insert(ticketEvent).values({ ticketId: c.ticketId, type: "part", message: `Part arrived: ${c.name} (${c.tag}) from ${p.po.number}`, userId: user.id });
+        revalidatePath(`/store/tickets/${t.code}`);
+        revalidatePath("/store");
+      }
+    }
   }
   await refreshPoStatus(p.po.id);
   await audit("purchase.received", { userId: user.id, actor: user.username, target: p.po.number, detail: { items: created.length, tools: tools.length, supplies } });
